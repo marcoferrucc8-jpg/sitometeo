@@ -192,7 +192,7 @@ export async function fetchMarineGrid(scope = 'sardegna') {
     hourly: 'wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height',
     timezone: 'Europe/Rome',
     past_days: String(CONFIG.timeline.pastDays),
-    forecast_days: '10'
+    forecast_days: String(CONFIG.timeline.forecastDays)
   });
 
   const url = `${CONFIG.apis.openMeteoMarine}?${params.toString()}`;
