@@ -159,8 +159,8 @@ export async function fetchGridField(scope = 'sardegna') {
   const list = Array.isArray(result.data) ? result.data : [result.data];
   return {
     grid: list.map((item, idx) => ({
-      lat: pts[idx]?.lat ?? item.latitude,
-      lon: pts[idx]?.lon ?? item.longitude,
+      lat: item.latitude ?? pts[idx]?.lat,
+      lon: item.longitude ?? pts[idx]?.lon,
       hourly: item.hourly
     })),
     source: result.source
@@ -204,8 +204,8 @@ export async function fetchMarineGrid(scope = 'sardegna') {
   const list = Array.isArray(result.data) ? result.data : [result.data];
   return {
     marine: list.map((item, idx) => ({
-      lat: pts[idx]?.lat ?? item.latitude,
-      lon: pts[idx]?.lon ?? item.longitude,
+      lat: item.latitude ?? pts[idx]?.lat,
+      lon: item.longitude ?? pts[idx]?.lon,
       hourly: item.hourly
     })),
     source: result.source

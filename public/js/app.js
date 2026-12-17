@@ -22,7 +22,8 @@ import {
   renderIndicesAndBulletins,
   renderBeachesList,
   renderEarthquakesList,
-  renderWebcamsList
+  renderWebcamsList,
+  renderPretempGuide
 } from './ui.js';
 
 const state = {
@@ -59,6 +60,7 @@ const els = {
   tabPanels: {
     inspector: document.getElementById('tab-inspector'),
     bulletins: document.getElementById('tab-bulletins'),
+    'pretemp-guide': document.getElementById('tab-pretemp-guide'),
     beaches: document.getElementById('tab-beaches'),
     quakes: document.getElementById('tab-quakes'),
     webcams: document.getElementById('tab-webcams')
@@ -224,7 +226,7 @@ function computeScoredBeaches() {
   return state.beaches.features.map((feat) => {
     const [lon, lat] = feat.geometry.coordinates;
     const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
-    const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex);
+    const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
     const shelter = computeBeachShelterIndex(feat.properties, weather, marine);
     feat.properties.shelter_score = shelter.score;
     return {
@@ -246,6 +248,7 @@ function refreshComputedViews(mapCtrl) {
     grid: state.grid,
     marine: state.marine,
     timeIndex: state.timeIndex,
+    selectedTime: state.times[state.timeIndex],
     mode: state.mode,
     triangulationMode: state.triangulationMode
   });
@@ -308,7 +311,7 @@ function refreshComputedViews(mapCtrl) {
 async function inspectCoordinates(lat, lon, title = 'Punto selezionato', subtitle = 'Triangolazione 14 giorni') {
   switchTab('inspector');
   const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
-  const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex);
+  const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
 
   renderPointInspector(els.tabPanels.inspector, {
     title,
@@ -363,7 +366,7 @@ async function bootstrap() {
         });
       } else if (feature.layer.id === 'beaches-layer') {
         const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
-        const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex);
+        const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
         const shelter = computeBeachShelterIndex(p, weather, marine);
         switchTab('inspector');
         renderPointInspector(els.tabPanels.inspector, {
@@ -423,6 +426,7 @@ async function bootstrap() {
 
   initTimelineFromGrid(state.grid);
   refreshComputedViews(mapCtrl);
+  renderPretempGuide(els.tabPanels['pretemp-guide']);
   renderPointInspector(els.tabPanels.inspector, null);
 
   for (const btn of els.tabButtons) {
@@ -478,6 +482,9 @@ async function bootstrap() {
   });
   document.getElementById('chk-infrared').addEventListener('change', (e) => {
     mapCtrl.setInfraredLayer(e.target.checked);
+  });
+  document.getElementById('chk-lightning').addEventListener('change', (e) => {
+    document.getElementById('lightning-frame-panel').hidden = !e.target.checked;
   });
   document.getElementById('chk-stations').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('stations-layer', e.target.checked);

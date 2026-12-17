@@ -51,6 +51,10 @@
       <canvas id="wind-canvas"></canvas>
 
       <nav id="windy-layer-dock" class="windy-dock" aria-label="Livelli grafici meteorologici"></nav>
+      <section id="lightning-frame-panel" class="lightning-frame-panel" aria-label="Mappa live delle fulminazioni" hidden>
+        <div class="lightning-frame-head"><strong>⚡ Fulminazioni in tempo reale</strong><span>Fonte: Blitzortung · mappa indicativa</span></div>
+        <iframe title="Tracker fulmini live Blitzortung" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="https://map.blitzortung.org/index.php?interactive=1&amp;NavigationControl=0&amp;FullScreenControl=0&amp;Cookies=0&amp;InfoDiv=0&amp;MenuButtonDiv=1&amp;ScaleControl=1&amp;Advertisment=0#7/40.08/9.05"></iframe>
+      </section>
 
       <div id="map-legend" class="map-legend"></div>
 
@@ -62,7 +66,7 @@
         <label><input type="checkbox" id="chk-wind" checked /> Particelle vento (60 FPS)</label>
         <label><input type="checkbox" id="chk-radar" /> Radar RainViewer</label>
         <label><input type="checkbox" id="chk-infrared" /> Sat Infrarossi Nubi (IR)</label>
-        <a class="lightning-link" href="https://map.blitzortung.org/" target="_blank" rel="noopener noreferrer">⚡ Tracker fulmini in tempo reale ↗</a>
+        <label><input type="checkbox" id="chk-lightning" /> Fulmini live</label>
         <label><input type="checkbox" id="chk-stations" checked /> Stazioni Sardegna</label>
         <label><input type="checkbox" id="chk-beaches" checked /> Spiagge &amp; Onde</label>
         <label><input type="checkbox" id="chk-quakes" checked /> Terremoti (INGV)</label>
@@ -86,7 +90,8 @@
     <aside class="side-panel">
       <nav class="tabs" aria-label="Sezioni analisi">
         <button class="tab-btn active" data-tab="inspector">Punto &amp; 14g</button>
-        <button class="tab-btn" data-tab="bulletins">PRETEMP</button>
+        <button class="tab-btn" data-tab="bulletins">Bollettini</button>
+        <button class="tab-btn" data-tab="pretemp-guide">Guida</button>
         <button class="tab-btn" data-tab="beaches">Spiagge</button>
         <button class="tab-btn" data-tab="quakes">Terremoti</button>
         <button class="tab-btn" data-tab="webcams">Webcam</button>
@@ -94,6 +99,7 @@
 
       <div id="tab-inspector" class="tab-content active"></div>
       <div id="tab-bulletins" class="tab-content"></div>
+      <div id="tab-pretemp-guide" class="tab-content"></div>
       <div id="tab-beaches" class="tab-content"></div>
       <div id="tab-quakes" class="tab-content"></div>
       <div id="tab-webcams" class="tab-content"></div>

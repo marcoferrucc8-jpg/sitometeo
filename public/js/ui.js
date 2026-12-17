@@ -124,10 +124,10 @@ export function renderPointInspector(container, info) {
 export function renderIndicesAndBulletins(container, indices, bulletins, onSelectMicrozone) {
   const idxHtml = indices ? `
     <div class="card">
-      <h4>Analisi Stile PRETEMP &amp; Sinottica</h4>
+          <h4>Indici meteo e segnale convettivo</h4>
       <ul class="index-list">
         <li>
-          <span>Rischio Temporali / Supercelle</span>
+          <span>Indicatore convettivo sperimentale (non PRETEMP ufficiale)</span>
           <span class="pill ${esc(indices.pretemp.tone)}">${esc(indices.pretemp.label)}</span>
         </li>
         <li>
@@ -168,6 +168,7 @@ export function renderIndicesAndBulletins(container, indices, bulletins, onSelec
               <span class="badge">${b.tempC != null ? `${b.tempC}°C` : '—'}</span>
             </div>
             <p class="muted small">${esc(b.summary)}</p>
+            ${b.modelForecasts?.length ? `<div class="model-agreement"><span>Modelli temporali (${esc(b.modelAgreement)})</span>${b.modelForecasts.map((m) => `<span class="model-chip">${esc(m.model)}: ${m.level == null ? 'N/D' : `L${m.level}`}</span>`).join('')}</div>` : ''}
           </button>
         `).join('')}
       </div>
@@ -191,8 +192,28 @@ export function renderIndicesAndBulletins(container, indices, bulletins, onSelec
   }
 }
 
+export function renderPretempGuide(container) {
+  if (!container) return;
+  const levels = [
+    ['0', 'Giallo', 'Possibilità di temporali generici. È il livello base di attenzione temporalesca.', '#facc15'],
+    ['1', 'Arancione', 'Possibilità di temporali forti. Cresce il potenziale di fenomeni intensi.', '#fb923c'],
+    ['2', 'Rosso', 'Possibilità più elevata di temporali forti e di fenomeni organizzati o più severi.', '#ef4444'],
+    ['3', 'Viola', 'Possibilità di temporali molto forti, con potenziali fenomeni estremi.', '#c084fc']
+  ];
+  container.innerHTML = `
+    <article class="card">
+      <h3>Come leggere i livelli PRETEMP</h3>
+      <p class="muted">PRETEMP pubblica previsioni sperimentali e probabilistiche per i temporali. Il livello descrive il potenziale previsto nell’area, non garantisce che un fenomeno si verifichi in ogni località.</p>
+      <div class="pretemp-guide-grid">
+        ${levels.map(([n, color, desc, css]) => `<section class="pretemp-level-card" style="--level-color:${css}"><h3>Livello ${n} · ${color}</h3><p>${desc}</p></section>`).join('')}
+      </div>
+      <div class="pretemp-guide-note"><strong>Nota su questa app</strong><br/>L’indice calcolato qui usa parametri dei modelli (CAPE, vento in quota, indice Lifted e precipitazione) come indicatore didattico. Non è il bollettino ufficiale PRETEMP e non sostituisce le allerte della Protezione Civile.</div>
+      <p class="small"><a href="https://pretemp.it/guida_alle_previsioni" target="_blank" rel="noopener noreferrer">Guida ufficiale PRETEMP ↗</a></p>
+    </article>`;
+}
+
 export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
-  const sorted = [...scoredBeaches].sort((a, b) => b.shelter.score - a.shelter.score);
+  const sorted = [...scoredBeaches].sort((a, b) => (b.shelter.score ?? -1) - (a.shelter.score ?? -1));
   container.innerHTML = `
     <div class="card">
       <h4>Spiagge più ridossate nell'ora selezionata</h4>
@@ -202,7 +223,7 @@ export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
           <button class="list-item" data-id="${esc(item.id)}">
             <div class="list-item-top">
               <strong>${esc(item.name)}</strong>
-              <span class="pill ${esc(item.shelter.badgeClass)}">${item.shelter.score}/100</span>
+          <span class="pill ${esc(item.shelter.badgeClass)}">${item.shelter.score == null ? 'N/D' : `${item.shelter.score}/100`}</span>
             </div>
             <p class="muted small">${esc(item.area)} · ${esc(item.shelter.status)} · Vento ${esc(item.weather?.windCompass || '—')} ${item.weather?.windSpeedKmh ?? '—'} km/h · Onda ${item.marine?.waveHeightM ?? '—'} m (${item.marine?.wavePeriodS ?? '—'}s)</p>
           </button>

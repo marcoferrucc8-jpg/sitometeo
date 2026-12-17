@@ -125,11 +125,11 @@ export const CONFIG = {
     },
     {
       id: 'convective',
-      label: 'Temporali & Supercelle (PRETEMP)',
-      short: 'Supercelle',
+      label: 'Convezione (stima del modello)',
+      short: 'Convezione',
       icon: '⛈️',
       unit: 'Liv. 0-3',
-      description: 'Indice convettivo triangolato (CAPE + Shear 500hPa + Lifted Index)',
+      description: 'Indicatore sperimentale da CAPE, vento a 500 hPa, Lifted Index e pioggia; non è una previsione ufficiale PRETEMP',
       legend: [
         ['0 Base', '#22c55e'],
         ['1 Forte', '#facc15'],

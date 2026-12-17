@@ -8,9 +8,9 @@ const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 
 const MODEL_META = [
-  { id: 'ecmwf_ifs025', short: 'ecmwf', name: 'ECMWF IFS', weight: 0.40 },
-  { id: 'icon_seamless', short: 'icon', name: 'ICON DWD', weight: 0.30 },
-  { id: 'gfs_seamless', short: 'gfs', name: 'GFS NOAA', weight: 0.30 }
+  { id: 'ecmwf_ifs025', short: 'ecmwf', name: 'ECMWF IFS', weight: 1 },
+  { id: 'icon_seamless', short: 'icon', name: 'ICON DWD', weight: 1 },
+  { id: 'gfs_seamless', short: 'gfs', name: 'GFS NOAA', weight: 1 }
 ];
 
 export function windDirToUV(speedKmh, dirFromDeg) {
@@ -54,10 +54,15 @@ export function getDouglasSeaScale(waveHeightM) {
   return { degree: 9, label: 'Tempestoso (forza 9)' };
 }
 
+function hasModelColumns(h) {
+  return Object.keys(h).some((name) => MODEL_META.some((m) => name.endsWith(`_${m.id}`)));
+}
+
 function readHourlyVar(h, baseKey, idx, modelId) {
   if (modelId) {
     const k = `${baseKey}_${modelId}`;
     if (h[k] && h[k][idx] !== null && h[k][idx] !== undefined) return h[k][idx];
+    if (hasModelColumns(h)) return null;
   }
   if (h[baseKey] && h[baseKey][idx] !== null && h[baseKey][idx] !== undefined) return h[baseKey][idx];
   return null;
@@ -118,7 +123,7 @@ export function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensu
     }));
     const v = aggregateTriangulatedValue(items, triangulationMode, aggType);
     if (v !== null) return v;
-    return readHourlyVar(h, key, idx, null);
+    return hasModelColumns(h) ? null : readHourlyVar(h, key, idx, null);
   };
 
   let uSum = 0;
@@ -212,6 +217,17 @@ export function preExtractGrid(grid, timeIndex = 0, triangulationMode = 'consens
 export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   if (!extracted || extracted.length === 0) return null;
 
+  // Interpolate locally. Global IDW extrapolated plausible-looking weather
+  // over the entire viewport, including points outside the forecast grid.
+  const neighbours = extracted.map((c) => {
+    const dLat = c.lat - lat;
+    const dLon = (c.lon - lon) * Math.cos(lat * DEG_TO_RAD);
+    return { cell: c, d2: dLat * dLat + dLon * dLon };
+  }).sort((a, b) => a.d2 - b.d2).slice(0, 4);
+  const maxDistanceDeg = 0.72;
+  if (!neighbours.length || neighbours[0].d2 > maxDistanceDeg ** 2) return null;
+  if (neighbours[0].d2 < 1e-10) return { ...neighbours[0].cell, coverageDistanceKm: 0 };
+
   let weightSum = 0;
   let uSum = 0;
   let vSum = 0;
@@ -225,13 +241,8 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   let shearSum = 0;
   let convSum = 0;
 
-  for (let i = 0; i < extracted.length; i++) {
-    const c = extracted[i];
-    const dLat = c.lat - lat;
-    // Un grado di longitudine si restringe con la latitudine.
-    const dLon = (c.lon - lon) * Math.cos((lat * DEG_TO_RAD));
-    const d2 = dLat * dLat + dLon * dLon;
-    const w = d2 < 1e-6 ? 1e6 : 1 / d2;
+  for (const { cell: c, d2 } of neighbours) {
+    const w = 1 / Math.max(d2, 1e-8);
 
     weightSum += w;
     uSum += w * c.u;
@@ -266,7 +277,8 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
     cape: Math.round(capeSum / weightSum),
     liftedIndex: Number((liSum / weightSum).toFixed(1)),
     shearMs: Number((shearSum / weightSum).toFixed(1)),
-    convectiveLevel: Number((convSum / weightSum).toFixed(2))
+    convectiveLevel: Number((convSum / weightSum).toFixed(2)),
+    coverageDistanceKm: Number((Math.sqrt(neighbours[0].d2) * 111).toFixed(1))
   };
 }
 
@@ -275,12 +287,22 @@ export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMo
   return sampleExtractedGridAtPoint(extracted, lat, lon);
 }
 
-export function preExtractMarineGrid(marineGrid, timeIndex = 0) {
+export function preExtractMarineGrid(marineGrid, timeIndex = 0, targetTime = null) {
   if (!marineGrid || marineGrid.length === 0) return [];
   return marineGrid.map((pt) => {
     if (pt.hourly) {
       const h = pt.hourly;
-      const idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
+      let idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
+      if (targetTime && Array.isArray(h.time)) {
+        const targetMs = Date.parse(targetTime);
+        if (Number.isFinite(targetMs)) {
+          let best = Infinity;
+          h.time.forEach((time, i) => {
+            const diff = Math.abs(Date.parse(time) - targetMs);
+            if (diff < best) { best = diff; idx = i; }
+          });
+        }
+      }
       const waveHeightM = Number((h.wave_height?.[idx] ?? 0).toFixed(2));
       const waveDirDeg = Math.round(h.wave_direction?.[idx] ?? 0);
       const wavePeriodS = Number((h.wave_period?.[idx] ?? 0).toFixed(1));
@@ -318,28 +340,57 @@ export function preExtractMarineGrid(marineGrid, timeIndex = 0) {
   });
 }
 
-export function sampleMarineAtPoint(marineGridOrExtracted, lat, lon, timeIndex = 0) {
+export function sampleMarineAtPoint(marineGridOrExtracted, lat, lon, timeIndex = 0, targetTime = null) {
   if (!marineGridOrExtracted || marineGridOrExtracted.length === 0) return null;
   const list = marineGridOrExtracted[0]?.douglas
     ? marineGridOrExtracted
-    : preExtractMarineGrid(marineGridOrExtracted, timeIndex);
+    : preExtractMarineGrid(marineGridOrExtracted, timeIndex, targetTime);
 
-  let nearest = null;
-  let bestD2 = Infinity;
-  for (let i = 0; i < list.length; i++) {
-    const pt = list[i];
+  const neighbours = list.map((pt) => {
     const dLat = pt.lat - lat;
     const dLon = (pt.lon - lon) * Math.cos(lat * DEG_TO_RAD);
-    const d2 = dLat ** 2 + dLon ** 2;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      nearest = pt;
-    }
+    return { pt, d2: dLat ** 2 + dLon ** 2 };
+  }).sort((a, b) => a.d2 - b.d2).slice(0, 4);
+  if (!neighbours.length || neighbours[0].d2 > 0.9 ** 2) return null;
+  if (neighbours[0].d2 < 1e-10) return neighbours[0].pt;
+
+  let total = 0, height = 0, period = 0, windWave = 0, swell = 0, dirU = 0, dirV = 0;
+  for (const { pt, d2 } of neighbours) {
+    const w = 1 / Math.max(d2, 1e-8);
+    total += w;
+    height += pt.waveHeightM * w;
+    period += pt.wavePeriodS * w;
+    windWave += pt.windWaveM * w;
+    swell += pt.swellWaveM * w;
+    dirU += Math.sin(pt.waveDirDeg * DEG_TO_RAD) * w;
+    dirV += Math.cos(pt.waveDirDeg * DEG_TO_RAD) * w;
   }
-  return nearest;
+  const waveHeightM = Number((height / total).toFixed(2));
+  const wavePeriodS = Number((period / total).toFixed(1));
+  const waveDirDeg = (Math.round(Math.atan2(dirU, dirV) * RAD_TO_DEG) + 360) % 360;
+  return {
+    lat, lon, waveHeightM, wavePeriodS, waveDirDeg,
+    waveCompass: degToCompass(waveDirDeg),
+    windWaveM: Number((windWave / total).toFixed(2)),
+    swellWaveM: Number((swell / total).toFixed(2)),
+    wavelengthM: Number((1.56 * wavePeriodS * wavePeriodS).toFixed(0)),
+    douglas: getDouglasSeaScale(waveHeightM),
+    coverageDistanceKm: Number((Math.sqrt(neighbours[0].d2) * 111).toFixed(1))
+  };
 }
 
 export function computeBeachShelterIndex(beachProps, weather, marine) {
+  if (!weather || !marine) {
+    return {
+      score: null,
+      status: 'Dati insufficienti',
+      badgeClass: 'info',
+      windDiffDeg: null,
+      waveDiffDeg: null,
+      isOffshoreWind: false,
+      unavailable: true
+    };
+  }
   const exposure = Number(beachProps.exposure_deg ?? 180);
   const arcHalf = Number(beachProps.shelter_arc_deg ?? 90) / 2;
 
@@ -392,6 +443,7 @@ export function computeBeachShelterIndex(beachProps, weather, marine) {
 
 export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 'consensus') {
   const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
+  if (!extracted.length) return null;
   const nw = sampleExtractedGridAtPoint(extracted, 40.63, 8.29);
   const bocche = sampleExtractedGridAtPoint(extracted, 41.24, 9.19);
   const ne = sampleExtractedGridAtPoint(extracted, 40.90, 9.52);
@@ -444,19 +496,19 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
   }
 
   let pretempLevel = 0;
-  let pretempLabel = 'Livello 0 · Bassa convezione';
+  let pretempLabel = 'Segnale basso · Convezione limitata nei campi modellistici';
   let pretempTone = 'good';
   if (maxConv >= 2.5) {
     pretempLevel = 3;
-    pretempLabel = `Livello 3 · Supercelle / Estremo (CAPE ${Math.round(maxCape)}, Shear ${Math.round(maxShear)} m/s)`;
+    pretempLabel = `Segnale molto elevato · possibile convezione intensa (CAPE ${Math.round(maxCape)}, shear stimato ${Math.round(maxShear)} m/s)`;
     pretempTone = 'danger';
   } else if (maxConv >= 1.6) {
     pretempLevel = 2;
-    pretempLabel = `Livello 2 · Temporali forti / Grandine-Downburst (CAPE ${Math.round(maxCape)})`;
+    pretempLabel = `Segnale elevato · temporali intensi possibili (CAPE ${Math.round(maxCape)})`;
     pretempTone = 'danger';
   } else if (maxConv >= 0.8) {
     pretempLevel = 1;
-    pretempLabel = `Livello 1 · Temporali isolati (CAPE ${Math.round(maxCape)})`;
+    pretempLabel = `Segnale moderato · instabilità temporalesca (CAPE ${Math.round(maxCape)})`;
     pretempTone = 'warn';
   }
 
@@ -568,11 +620,20 @@ export function analyzeMultiModelSpread(rawApiData, timeIndex = 0) {
 export function generateMicrozoneBulletins(microzonesGeoJson, grid, timeIndex = 0, triangulationMode = 'consensus') {
   if (!microzonesGeoJson?.features) return [];
   const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
+  const modelGrids = MODEL_META.map((m) => ({
+    short: m.short.toUpperCase(),
+    grid: preExtractGrid(grid, timeIndex, m.short)
+  }));
 
   return microzonesGeoJson.features.map((feat) => {
     const p = feat.properties;
     const [lon, lat] = feat.geometry.coordinates;
     const sample = sampleExtractedGridAtPoint(extracted, lat, lon);
+    const modelForecasts = modelGrids.map(({ short, grid: modelGrid }) => {
+      const forecast = sampleExtractedGridAtPoint(modelGrid, lat, lon);
+      const level = !forecast ? null : forecast.convectiveLevel >= 2.5 ? 3 : forecast.convectiveLevel >= 1.6 ? 2 : forecast.convectiveLevel >= 0.8 ? 1 : 0;
+      return { model: short, level, rain: forecast?.precipMm ?? null, gust: forecast?.windGustKmh ?? null };
+    });
 
     if (!sample) {
       return { id: p.id, name: p.name, sector: p.sector, summary: 'Dati in attesa di aggiornamento.', badge: 'N/D' };
@@ -611,6 +672,11 @@ export function generateMicrozoneBulletins(microzonesGeoJson, grid, timeIndex = 
       windSpeedKmh: sample.windSpeedKmh,
       windCompass: sample.windCompass,
       precipMm: sample.precipMm,
+      modelForecasts,
+      modelAgreement: modelForecasts.every((f) => f.level != null)
+        ? Math.max(...modelForecasts.map((f) => f.level)) - Math.min(...modelForecasts.map((f) => f.level)) <= 1
+          ? 'Buono' : 'Debole'
+        : 'Parziale',
       sky,
       summary: `${sky}. ${sample.tempC}°C, ${sample.windCompass} ${sample.windSpeedKmh} km/h. ${localNote}`
     };

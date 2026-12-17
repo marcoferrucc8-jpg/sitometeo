@@ -129,10 +129,10 @@ export class HeatmapLayer {
     this.canvas.height = this.height;
   }
 
-  setData({ grid, marine, timeIndex, mode, triangulationMode }) {
+  setData({ grid, marine, timeIndex, mode, triangulationMode, selectedTime }) {
     this.mode = mode;
     this.extractedGrid = preExtractGrid(grid, timeIndex, triangulationMode);
-    this.extractedMarine = preExtractMarineGrid(marine, timeIndex);
+    this.extractedMarine = preExtractMarineGrid(marine, timeIndex, selectedTime);
     this.render();
   }
 
@@ -151,7 +151,7 @@ export class HeatmapLayer {
     const imgData = this.offCtx.createImageData(this.cols, this.rows);
     const data = imgData.data;
     const isPressure = this.mode === 'cyclone' || this.mode === 'pressure';
-    const mslpMatrix = isPressure ? new Float32Array(this.cols * this.rows) : null;
+    const mslpMatrix = isPressure ? new Float32Array(this.cols * this.rows).fill(Number.NaN) : null;
     const ramp = COLOR_RAMPS[this.mode] || COLOR_RAMPS.wind;
 
     for (let r = 0; r < this.rows; r++) {
@@ -161,17 +161,18 @@ export class HeatmapLayer {
         const lngLat = this.map.unproject([sx, sy]);
 
         let val = 0;
+        let valid = false;
         if (this.mode === 'waves') {
           const m = sampleMarineAtPoint(this.extractedMarine, lngLat.lat, lngLat.lng);
-          val = m?.waveHeightM ?? 0;
+          if (m) { val = m.waveHeightM; valid = true; }
         } else {
           const s = sampleExtractedGridAtPoint(this.extractedGrid, lngLat.lat, lngLat.lng);
           if (s) {
+            valid = true;
             if (this.mode === 'precip') val = s.precipMm;
             else if (this.mode === 'convective') val = s.convectiveLevel;
             else if (isPressure) {
-              const windBoost = s.windGustKmh > 75 ? (s.windGustKmh - 75) * 0.3 : 0;
-              val = s.mslpHpa - windBoost;
+              val = s.mslpHpa;
               mslpMatrix[r * this.cols + c] = s.mslpHpa;
             } else if (this.mode === 'gusts') val = s.windGustKmh;
             else if (this.mode === 'temp') val = s.tempC;
@@ -184,7 +185,7 @@ export class HeatmapLayer {
         data[pIdx] = rgba[0];
         data[pIdx + 1] = rgba[1];
         data[pIdx + 2] = rgba[2];
-        data[pIdx + 3] = Math.min(255, Math.round(rgba[3] * this.intensity));
+        data[pIdx + 3] = valid ? Math.min(255, Math.round(rgba[3] * this.intensity)) : 0;
       }
     }
 
@@ -241,46 +242,51 @@ export class HeatmapLayer {
     const levels = [976, 984, 992, 1000, 1004, 1008, 1012, 1016, 1020, 1024, 1032];
     const cellW = this.width / (this.cols - 1);
     const cellH = this.height / (this.rows - 1);
-    this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    this.ctx.lineWidth = 1.1;
-
-    for (const lvl of levels) {
+    this.ctx.font = '700 10px system-ui, sans-serif';
+    this.ctx.lineWidth = 1.5;
+    this.ctx.textAlign = 'center';
+    for (const level of levels) {
       this.ctx.beginPath();
+      this.ctx.strokeStyle = 'rgba(255,255,255,.82)';
+      let labelPlaced = false;
       for (let r = 0; r < this.rows - 1; r++) {
         for (let c = 0; c < this.cols - 1; c++) {
-          const v00 = mslpMatrix[r * this.cols + c];
-          const v10 = mslpMatrix[r * this.cols + c + 1];
-          const v01 = mslpMatrix[(r + 1) * this.cols + c];
-          if ((v00 < lvl && v10 >= lvl) || (v00 >= lvl && v10 < lvl)) {
-            const x = (c + 0.5) * cellW;
-            const y = r * cellH;
-            this.ctx.moveTo(x, y);
-            this.ctx.lineTo(x, y + cellH * 0.7);
+          const x = c * cellW, y = r * cellH;
+          const corners = [
+            [x, y, mslpMatrix[r * this.cols + c]],
+            [x + cellW, y, mslpMatrix[r * this.cols + c + 1]],
+            [x + cellW, y + cellH, mslpMatrix[(r + 1) * this.cols + c + 1]],
+            [x, y + cellH, mslpMatrix[(r + 1) * this.cols + c]]
+          ];
+          if (corners.some((p) => !Number.isFinite(p[2]))) continue;
+          const cuts = [];
+          for (let e = 0; e < 4; e++) {
+            const a = corners[e], b = corners[(e + 1) % 4];
+            if ((a[2] < level && b[2] >= level) || (a[2] >= level && b[2] < level)) {
+              const t = (level - a[2]) / (b[2] - a[2]);
+              cuts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
           }
-          if ((v00 < lvl && v01 >= lvl) || (v00 >= lvl && v01 < lvl)) {
-            const x = c * cellW;
-            const y = (r + 0.5) * cellH;
-            this.ctx.moveTo(x, y);
-            this.ctx.lineTo(x + cellW * 0.7, y);
+          for (let i = 0; i + 1 < cuts.length; i += 2) {
+            this.ctx.moveTo(...cuts[i]);
+            this.ctx.lineTo(...cuts[i + 1]);
+            if (!labelPlaced) {
+              const mx = (cuts[i][0] + cuts[i + 1][0]) / 2;
+              const my = (cuts[i][1] + cuts[i + 1][1]) / 2;
+              this.ctx.save();
+              this.ctx.lineWidth = 3;
+              this.ctx.strokeStyle = 'rgba(0,0,0,.85)';
+              this.ctx.strokeText(String(level), mx, my);
+              this.ctx.lineWidth = 1;
+              this.ctx.fillStyle = '#fff';
+              this.ctx.fillText(String(level), mx, my);
+              this.ctx.restore();
+              labelPlaced = true;
+            }
           }
         }
       }
       this.ctx.stroke();
-    }
-
-    this.ctx.font = '700 10px system-ui, sans-serif';
-    this.ctx.fillStyle = '#fff';
-    this.ctx.strokeStyle = 'rgba(0,0,0,.8)';
-    this.ctx.lineWidth = 3;
-    for (let r = 2; r < this.rows - 1; r += 5) {
-      for (let c = 2; c < this.cols - 1; c += 8) {
-        const value = mslpMatrix[r * this.cols + c];
-        const level = levels.reduce((best, n) => Math.abs(n-value) < Math.abs(best-value) ? n : best, levels[0]);
-        if (Math.abs(level - value) > 2.5) continue;
-        const x = c * cellW, y = r * cellH;
-        this.ctx.strokeText(`${level}`, x, y);
-        this.ctx.fillText(`${level}`, x, y);
-      }
     }
   }
 }

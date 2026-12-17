@@ -135,8 +135,8 @@ def update_multimodel_scope(scope: str, now_iso: str) -> None:
     for idx, (lat, lon) in enumerate(pts):
         if idx < len(items):
             grid.append({
-                "lat": lat,
-                "lon": lon,
+                "lat": items[idx].get("latitude", lat),
+                "lon": items[idx].get("longitude", lon),
                 "hourly": downsample_hourly(items[idx].get("hourly", {}), step=3),
             })
 
@@ -186,7 +186,9 @@ def main() -> int:
             wdir = float(f_cur.get("wind_direction_10m") or 0.0)
             u, v = wind_to_uv_ms(speed, wdir)
             sample_wind_field.append({
-                "lat": lat, "lon": lon, "u": u, "v": v,
+                "lat": f_list[idx].get("latitude", lat) if idx < len(f_list) else lat,
+                "lon": f_list[idx].get("longitude", lon) if idx < len(f_list) else lon,
+                "u": u, "v": v,
                 "temp": round(float(f_cur.get("temperature_2m") or 15.0), 1),
                 "mslp": round(float(f_cur.get("pressure_msl") or 1015.0), 1),
                 "precip": round(float(f_cur.get("precipitation") or 0.0), 2),

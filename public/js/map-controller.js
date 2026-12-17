@@ -226,7 +226,8 @@ export class MapController {
             'circle-radius': 6.5,
             'circle-color': [
               'case',
-              ['>=', ['coalesce', ['get', 'shelter_score'], 70], 70], '#22c55e',
+              ['<', ['coalesce', ['get', 'shelter_score'], -1], 0], '#94a3b8',
+              ['>=', ['coalesce', ['get', 'shelter_score'], -1], 70], '#22c55e',
               ['>=', ['coalesce', ['get', 'shelter_score'], 70], 45], '#f59e0b',
               '#ef4444'
             ],
@@ -391,8 +392,8 @@ export class MapController {
     }
   }
 
-  updateWeatherData({ grid, marine, timeIndex, mode, triangulationMode }) {
-    this.heatmapLayer?.setData({ grid, marine, timeIndex, mode, triangulationMode });
+  updateWeatherData({ grid, marine, timeIndex, mode, triangulationMode, selectedTime }) {
+    this.heatmapLayer?.setData({ grid, marine, timeIndex, mode, triangulationMode, selectedTime });
     this.windLayer?.setData(grid, timeIndex, mode, triangulationMode);
   }
 
