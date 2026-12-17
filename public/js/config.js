@@ -155,6 +155,15 @@ export const CONFIG = {
       ]
     },
     {
+      id: 'pressure',
+      label: 'Pressione & Isobare',
+      short: 'Pressione',
+      icon: '〰️',
+      unit: 'hPa',
+      description: 'Pressione al livello del mare con isobare numerate',
+      legend: [['980', '#7c3aed'], ['992', '#2563eb'], ['1004', '#06b6d4'], ['1016', '#22c55e'], ['1024', '#facc15'], ['1032', '#ef4444']]
+    },
+    {
       id: 'waves',
       label: 'Onde, Swell & Stato Mare',
       short: 'Onde',

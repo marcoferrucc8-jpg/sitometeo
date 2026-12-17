@@ -329,6 +329,13 @@ export class MapController {
     else this.heatmapLayer.clear();
   }
 
+  setOverlayIntensity(value) {
+    this.heatmapLayer?.setIntensity(value);
+    if (this.map?.getLayer('rainviewer-layer')) {
+      this.map.setPaintProperty('rainviewer-layer', 'raster-opacity', Math.max(0.35, Math.min(1, Number(value) / 120)));
+    }
+  }
+
   setRadarLayer(tileUrl, visible) {
     this.layerVis['rainviewer-layer'] = visible;
     if (tileUrl) this.radarUrl = tileUrl;

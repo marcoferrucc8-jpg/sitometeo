@@ -467,6 +467,12 @@ async function bootstrap() {
   document.getElementById('chk-heatmap').addEventListener('change', (e) => {
     mapCtrl.setHeatmapVisible(e.target.checked);
   });
+  const opacityControl = document.getElementById('overlay-opacity');
+  opacityControl.addEventListener('input', (e) => {
+    document.getElementById('overlay-opacity-value').textContent = `${e.target.value}%`;
+    mapCtrl.setOverlayIntensity(e.target.value);
+  });
+  mapCtrl.setOverlayIntensity(opacityControl.value);
   document.getElementById('chk-wind').addEventListener('change', (e) => {
     mapCtrl.setWindParticlesVisible(e.target.checked);
   });

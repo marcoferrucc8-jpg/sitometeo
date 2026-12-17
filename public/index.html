@@ -57,9 +57,12 @@
       <aside class="layer-box" aria-label="Livelli mappa">
         <h3>Overlay &amp; Sensori</h3>
         <label><input type="checkbox" id="chk-heatmap" checked /> Mappa grafica colori</label>
+        <label class="range-label" for="overlay-opacity">Intensità colori <span id="overlay-opacity-value">100%</span></label>
+        <input id="overlay-opacity" type="range" min="50" max="160" value="120" aria-label="Intensità dei colori meteo" />
         <label><input type="checkbox" id="chk-wind" checked /> Particelle vento (60 FPS)</label>
         <label><input type="checkbox" id="chk-radar" /> Radar RainViewer</label>
         <label><input type="checkbox" id="chk-infrared" /> Sat Infrarossi Nubi (IR)</label>
+        <a class="lightning-link" href="https://map.blitzortung.org/" target="_blank" rel="noopener noreferrer">⚡ Tracker fulmini in tempo reale ↗</a>
         <label><input type="checkbox" id="chk-stations" checked /> Stazioni Sardegna</label>
         <label><input type="checkbox" id="chk-beaches" checked /> Spiagge &amp; Onde</label>
         <label><input type="checkbox" id="chk-quakes" checked /> Terremoti (INGV)</label>

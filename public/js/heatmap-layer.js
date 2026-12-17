@@ -35,13 +35,13 @@ function sampleStops(val, stops) {
 
 const COLOR_RAMPS = {
   wind: [
-    [0, [15, 23, 42, 45]],
-    [15, [6, 182, 212, 115]],
-    [35, [34, 197, 94, 150]],
-    [60, [250, 204, 21, 175]],
-    [85, [249, 115, 22, 195]],
-    [110, [239, 68, 68, 215]],
-    [140, [255, 255, 255, 230]]
+    [0, [15, 23, 42, 0]],
+    [15, [0, 190, 255, 190]],
+    [35, [0, 245, 130, 220]],
+    [60, [255, 230, 0, 235]],
+    [85, [255, 105, 0, 245]],
+    [110, [255, 25, 45, 250]],
+    [140, [255, 255, 255, 255]]
   ],
   gusts: [
     [0, [15, 23, 42, 35]],
@@ -53,13 +53,14 @@ const COLOR_RAMPS = {
   ],
   precip: [
     [0.0, [0, 0, 0, 0]],
-    [0.15, [37, 99, 235, 135]],
-    [1.5, [34, 197, 94, 165]],
-    [6.0, [234, 179, 8, 185]],
-    [15.0, [239, 68, 68, 205]],
-    [35.0, [217, 70, 239, 220]],
-    [60.0, [255, 255, 255, 235]],
-    [95.0, [9, 9, 11, 240]]
+    [0.15, [0, 190, 255, 190]],
+    [1.5, [20, 90, 255, 220]],
+    [4.0, [0, 220, 100, 230]],
+    [8.0, [255, 230, 0, 240]],
+    [15.0, [255, 100, 0, 245]],
+    [30.0, [255, 0, 50, 250]],
+    [60.0, [240, 0, 255, 255]],
+    [95.0, [255, 255, 255, 255]]
   ],
   convective: [
     [0.0, [0, 0, 0, 0]],
@@ -76,6 +77,11 @@ const COLOR_RAMPS = {
     [1000, [245, 158, 11, 165]],
     [1012, [34, 197, 94, 115]],
     [1025, [14, 165, 233, 95]]
+  ],
+  pressure: [
+    [976, [124, 58, 237, 230]], [992, [37, 99, 235, 215]],
+    [1004, [6, 182, 212, 195]], [1016, [34, 197, 94, 185]],
+    [1024, [250, 204, 21, 205]], [1032, [239, 68, 68, 225]]
   ],
   temp: [
     [-5, [147, 51, 234, 150]],
@@ -103,6 +109,7 @@ export class HeatmapLayer {
     this.extractedGrid = [];
     this.extractedMarine = [];
     this.mode = 'wind';
+    this.intensity = 1.2;
 
     this.cols = 48;
     this.rows = 36;
@@ -129,6 +136,11 @@ export class HeatmapLayer {
     this.render();
   }
 
+  setIntensity(value) {
+    this.intensity = Math.max(0.5, Math.min(1.6, Number(value) / 100));
+    this.render();
+  }
+
   clear() {
     this.ctx.clearRect(0, 0, this.width, this.height);
   }
@@ -138,7 +150,8 @@ export class HeatmapLayer {
 
     const imgData = this.offCtx.createImageData(this.cols, this.rows);
     const data = imgData.data;
-    const mslpMatrix = this.mode === 'cyclone' ? new Float32Array(this.cols * this.rows) : null;
+    const isPressure = this.mode === 'cyclone' || this.mode === 'pressure';
+    const mslpMatrix = isPressure ? new Float32Array(this.cols * this.rows) : null;
     const ramp = COLOR_RAMPS[this.mode] || COLOR_RAMPS.wind;
 
     for (let r = 0; r < this.rows; r++) {
@@ -156,7 +169,7 @@ export class HeatmapLayer {
           if (s) {
             if (this.mode === 'precip') val = s.precipMm;
             else if (this.mode === 'convective') val = s.convectiveLevel;
-            else if (this.mode === 'cyclone') {
+            else if (isPressure) {
               const windBoost = s.windGustKmh > 75 ? (s.windGustKmh - 75) * 0.3 : 0;
               val = s.mslpHpa - windBoost;
               mslpMatrix[r * this.cols + c] = s.mslpHpa;
@@ -171,7 +184,7 @@ export class HeatmapLayer {
         data[pIdx] = rgba[0];
         data[pIdx + 1] = rgba[1];
         data[pIdx + 2] = rgba[2];
-        data[pIdx + 3] = rgba[3];
+        data[pIdx + 3] = Math.min(255, Math.round(rgba[3] * this.intensity));
       }
     }
 
@@ -181,7 +194,7 @@ export class HeatmapLayer {
     this.ctx.imageSmoothingQuality = 'high';
     this.ctx.drawImage(this.offscreen, 0, 0, this.width, this.height);
 
-    if (this.mode === 'cyclone' && mslpMatrix) {
+    if (isPressure && mslpMatrix) {
       this.drawIsobars(mslpMatrix);
     } else if (this.mode === 'waves') {
       this.drawWaveArrows();
@@ -225,7 +238,7 @@ export class HeatmapLayer {
   }
 
   drawIsobars(mslpMatrix) {
-    const levels = [970, 980, 990, 996, 1000, 1004, 1008, 1012, 1016, 1020, 1024];
+    const levels = [976, 984, 992, 1000, 1004, 1008, 1012, 1016, 1020, 1024, 1032];
     const cellW = this.width / (this.cols - 1);
     const cellH = this.height / (this.rows - 1);
     this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -253,6 +266,21 @@ export class HeatmapLayer {
         }
       }
       this.ctx.stroke();
+    }
+
+    this.ctx.font = '700 10px system-ui, sans-serif';
+    this.ctx.fillStyle = '#fff';
+    this.ctx.strokeStyle = 'rgba(0,0,0,.8)';
+    this.ctx.lineWidth = 3;
+    for (let r = 2; r < this.rows - 1; r += 5) {
+      for (let c = 2; c < this.cols - 1; c += 8) {
+        const value = mslpMatrix[r * this.cols + c];
+        const level = levels.reduce((best, n) => Math.abs(n-value) < Math.abs(best-value) ? n : best, levels[0]);
+        if (Math.abs(level - value) > 2.5) continue;
+        const x = c * cellW, y = r * cellH;
+        this.ctx.strokeText(`${level}`, x, y);
+        this.ctx.fillText(`${level}`, x, y);
+      }
     }
   }
 }
