@@ -1,88 +1,29 @@
 {
   "metadata": {
-    "policy": "Solo collegamenti e incorporamenti ufficiali gratuiti. Nessun archivio immagini proprietario.",
-    "updated_at": "2026-12-17"
+    "policy": "Anteprime YouTube incorporate nel sito; i video vengono caricati solo quando l'utente avvia la riproduzione.",
+    "updated_at": "2026-12-17",
+    "note": "La diretta può essere interrotta o disabilitata dal canale che la trasmette."
   },
   "webcams": [
     {
-      "id": "cam-alghero-rada",
-      "name": "Alghero — Baia e Capo Caccia",
-      "area": "Nord-Ovest",
-      "lat": 40.562,
-      "lon": 8.316,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/-Webcams-Alghero/webcams/1450202697",
-      "category": "costa"
+      "id": "cam-sestu-cagliari",
+      "name": "Cagliari da Sestu — Cortexandra",
+      "area": "Cagliari",
+      "lat": 39.2238,
+      "lon": 9.1217,
+      "provider": "Paesaggi Digitali · YouTube",
+      "youtube_video_id": "E6zG5BG3aBY",
+      "category": "panorama e viabilità"
     },
     {
-      "id": "cam-cagliari-poetto",
-      "name": "Cagliari — Poetto & Sella del Diavolo",
-      "area": "Sud",
-      "lat": 39.201,
-      "lon": 9.164,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "spiaggia"
-    },
-    {
-      "id": "cam-stintino-pelosa",
-      "name": "Stintino — La Pelosa e Asinara",
-      "area": "Nord-Ovest",
-      "lat": 40.966,
-      "lon": 8.209,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "spiaggia"
-    },
-    {
-      "id": "cam-santa-teresa",
-      "name": "Santa Teresa Gallura — Bocche di Bonifacio",
-      "area": "Nord",
-      "lat": 41.245,
-      "lon": 9.188,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "stretto"
-    },
-    {
-      "id": "cam-olbia-golfo",
-      "name": "Olbia / Tavolara — Golfo",
-      "area": "Nord-Est",
-      "lat": 40.922,
-      "lon": 9.524,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "porto"
-    },
-    {
-      "id": "cam-fonni-bruncu",
-      "name": "Fonni — Bruncu Spina / Gennargentu",
-      "area": "Montagna",
-      "lat": 40.021,
-      "lon": 9.286,
-      "provider": "Fonte pubblica / Stazione montana",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "montagna"
-    },
-    {
-      "id": "cam-villasimius",
-      "name": "Villasimius — Area Marina Protetta",
-      "area": "Sud-Est",
-      "lat": 39.124,
-      "lon": 9.517,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "mare"
-    },
-    {
-      "id": "cam-oristano-torregrande",
-      "name": "Oristano — Torregrande",
-      "area": "Ovest",
-      "lat": 39.906,
-      "lon": 8.513,
-      "provider": "Fonte pubblica / Windy Webcams",
-      "source_url": "https://www.windy.com/webcams",
-      "category": "costa"
+      "id": "cam-bari-sardo",
+      "name": "Bari Sardo — Torre di Barì",
+      "area": "Ogliastra",
+      "lat": 39.839,
+      "lon": 9.651,
+      "provider": "Comune di Bari Sardo · YouTube",
+      "youtube_video_id": "xNmvMyDRq0I",
+      "category": "spiaggia e costa"
     }
   ]
 }

@@ -95,6 +95,7 @@ export function renderPointInspector(container, info) {
           <div class="kpi"><span>Pioggia</span><strong>${weather.precipMm} mm/h</strong></div>
           <div class="kpi"><span>CAPE / Shear</span><strong>${weather.cape ?? 0} / ${weather.shearMs ?? 0} m/s</strong></div>
         </div>
+        <p class="muted small data-provenance">Previsione del modello interpolata sul punto selezionato. Vento in km/h e precipitazione oraria in mm/h; non è una misura diretta della stazione.</p>
       ` : ''}
       ${marine ? `
         <div class="marine-box">
@@ -208,7 +209,7 @@ export function renderPretempGuide(container) {
         ${levels.map(([n, color, desc, css]) => `<section class="pretemp-level-card" style="--level-color:${css}"><h3>Livello ${n} · ${color}</h3><p>${desc}</p></section>`).join('')}
       </div>
       <div class="pretemp-guide-note"><strong>Nota su questa app</strong><br/>L’indice calcolato qui usa parametri dei modelli (CAPE, vento in quota, indice Lifted e precipitazione) come indicatore didattico. Non è il bollettino ufficiale PRETEMP e non sostituisce le allerte della Protezione Civile.</div>
-      <p class="small"><a href="https://pretemp.it/guida_alle_previsioni" target="_blank" rel="noopener noreferrer">Guida ufficiale PRETEMP ↗</a></p>
+      <p class="small muted">Riferimento: guida alle previsioni PRETEMP. I livelli e le spiegazioni sono consultabili qui, senza uscire dall'app.</p>
     </article>`;
 }
 
@@ -280,8 +281,8 @@ export function renderEarthquakesList(container, eqState, onSelectQuake) {
 export function renderWebcamsList(container, webcams, onSelectWebcam) {
   container.innerHTML = `
     <div class="card">
-      <h4>Webcam Sardegna (Link diretti gratuiti)</h4>
-      <p class="muted small">Nessun salvataggio massivo di immagini: collegamento diretto alle fonti ufficiali.</p>
+      <h4>Webcam live in Sardegna</h4>
+      <p class="muted small">Anteprime video riprodotte qui, senza aprire altre schede. La disponibilità dipende dal canale che trasmette.</p>
       <div class="scroll-list">
         ${webcams.map((cam) => `
           <div class="cam-item">
@@ -290,9 +291,15 @@ export function renderWebcamsList(container, webcams, onSelectWebcam) {
               <span class="badge">${esc(cam.area)}</span>
             </div>
             <p class="muted small">${esc(cam.provider)} · Categoria: ${esc(cam.category)}</p>
+            ${/^[A-Za-z0-9_-]{11}$/.test(String(cam.youtube_video_id || '')) ? `
+              <div class="cam-preview">
+                <img src="https://i.ytimg.com/vi/${esc(cam.youtube_video_id)}/hqdefault.jpg" alt="Anteprima ${esc(cam.name)}" loading="lazy" />
+                <iframe title="Webcam live ${esc(cam.name)}" data-src="https://www.youtube-nocookie.com/embed/${esc(cam.youtube_video_id)}?rel=0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen hidden></iframe>
+              </div>
+            ` : '<p class="muted small">Il canale non fornisce un video incorporabile.</p>'}
             <div class="cam-actions">
               <button class="btn-mini" data-lon="${cam.lon}" data-lat="${cam.lat}">Centra mappa</button>
-              <a class="btn-mini link" href="${esc(cam.source_url)}" target="_blank" rel="noopener noreferrer">Apri fonte live ↗</a>
+              ${/^[A-Za-z0-9_-]{11}$/.test(String(cam.youtube_video_id || '')) ? '<button class="btn-mini cam-play" type="button">Riproduci qui</button>' : ''}
             </div>
           </div>
         `).join('')}
@@ -303,6 +310,19 @@ export function renderWebcamsList(container, webcams, onSelectWebcam) {
   for (const btn of container.querySelectorAll('button[data-lon]')) {
     btn.addEventListener('click', () => {
       onSelectWebcam?.(Number(btn.dataset.lon), Number(btn.dataset.lat));
+    });
+  }
+  for (const btn of container.querySelectorAll('.cam-play')) {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.cam-item');
+      const iframe = card?.querySelector('iframe[data-src]');
+      if (!iframe) return;
+      iframe.src = iframe.dataset.src;
+      iframe.hidden = false;
+      const poster = card.querySelector('.cam-preview img');
+      if (poster) poster.hidden = true;
+      btn.textContent = 'In riproduzione';
+      btn.disabled = true;
     });
   }
 }

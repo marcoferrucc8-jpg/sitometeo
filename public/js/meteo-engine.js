@@ -214,19 +214,36 @@ export function preExtractGrid(grid, timeIndex = 0, triangulationMode = 'consens
   return grid.map((cell) => extractCellAtTime(cell, timeIndex, triangulationMode));
 }
 
+function nearestPoints(points, lat, lon, limit = 4) {
+  const cosLat = Math.cos(lat * DEG_TO_RAD);
+  const nearest = [];
+  for (const point of points) {
+    const dLat = point.lat - lat;
+    const dLon = (point.lon - lon) * cosLat;
+    const candidate = { point, d2: dLat * dLat + dLon * dLon };
+    let index = nearest.length;
+    while (index > 0 && nearest[index - 1].d2 > candidate.d2) index--;
+    if (index >= limit) continue;
+    nearest.splice(index, 0, candidate);
+    if (nearest.length > limit) nearest.pop();
+  }
+  return nearest;
+}
+
 export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   if (!extracted || extracted.length === 0) return null;
 
   // Interpolate locally. Global IDW extrapolated plausible-looking weather
   // over the entire viewport, including points outside the forecast grid.
-  const neighbours = extracted.map((c) => {
-    const dLat = c.lat - lat;
-    const dLon = (c.lon - lon) * Math.cos(lat * DEG_TO_RAD);
-    return { cell: c, d2: dLat * dLat + dLon * dLon };
-  }).sort((a, b) => a.d2 - b.d2).slice(0, 4);
-  const maxDistanceDeg = 0.72;
+  const neighbours = nearestPoints(extracted, lat, lon);
+  // The acceptable radius follows the local spacing of the source grid. A
+  // fixed 0.72° cutoff left most of the coarse Europe grid transparent;
+  // scaling to the local cell spacing fills cells while avoiding global IDW
+  // extrapolation far beyond the model domain.
+  const localSpacingDeg = neighbours.length > 1 ? Math.sqrt(neighbours[1].d2) : 0;
+  const maxDistanceDeg = Math.max(0.35, localSpacingDeg * 1.15);
   if (!neighbours.length || neighbours[0].d2 > maxDistanceDeg ** 2) return null;
-  if (neighbours[0].d2 < 1e-10) return { ...neighbours[0].cell, coverageDistanceKm: 0 };
+  if (neighbours[0].d2 < 1e-10) return { ...neighbours[0].point, coverageDistanceKm: 0 };
 
   let weightSum = 0;
   let uSum = 0;
@@ -241,7 +258,7 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   let shearSum = 0;
   let convSum = 0;
 
-  for (const { cell: c, d2 } of neighbours) {
+  for (const { point: c, d2 } of neighbours) {
     const w = 1 / Math.max(d2, 1e-8);
 
     weightSum += w;
@@ -346,16 +363,12 @@ export function sampleMarineAtPoint(marineGridOrExtracted, lat, lon, timeIndex =
     ? marineGridOrExtracted
     : preExtractMarineGrid(marineGridOrExtracted, timeIndex, targetTime);
 
-  const neighbours = list.map((pt) => {
-    const dLat = pt.lat - lat;
-    const dLon = (pt.lon - lon) * Math.cos(lat * DEG_TO_RAD);
-    return { pt, d2: dLat ** 2 + dLon ** 2 };
-  }).sort((a, b) => a.d2 - b.d2).slice(0, 4);
+  const neighbours = nearestPoints(list, lat, lon);
   if (!neighbours.length || neighbours[0].d2 > 0.9 ** 2) return null;
-  if (neighbours[0].d2 < 1e-10) return neighbours[0].pt;
+  if (neighbours[0].d2 < 1e-10) return neighbours[0].point;
 
   let total = 0, height = 0, period = 0, windWave = 0, swell = 0, dirU = 0, dirV = 0;
-  for (const { pt, d2 } of neighbours) {
+  for (const { point: pt, d2 } of neighbours) {
     const w = 1 / Math.max(d2, 1e-8);
     total += w;
     height += pt.waveHeightM * w;

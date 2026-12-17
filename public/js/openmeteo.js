@@ -93,17 +93,22 @@ async function fetchJsonSafe(url, cacheKey, ttlMinutes = CONFIG.cache.ttlMinutes
 export function buildGridPoints(scope = 'sardegna') {
   const points = [];
   if (scope === 'europa') {
-    for (let lat = 35; lat <= 55; lat += 5) {
-      for (let lon = -8; lon <= 22; lon += 6) {
+    // Griglia 3° sull'intero dominio europeo: abbastanza densa da evitare le
+    // macchie isolate della vecchia griglia 5° x 6°.
+    for (let lat = 33; lat <= 72; lat += 3) {
+      for (let lon = -12; lon <= 45; lon += 3) {
         points.push({ lat: Number(lat.toFixed(2)), lon: Number(lon.toFixed(2)) });
       }
     }
     return points;
   }
 
-  // Griglia più fitta per ridurre l'area di interpolazione tra punti lontani.
-  for (let lat = 38.6; lat <= 41.4; lat += 0.35) {
-    for (let lon = 8.0; lon <= 10.1; lon += 0.35) {
+  // Indici interi evitano che gli arrotondamenti floating point facciano
+  // divergere questa griglia da quella generata dallo script Python.
+  for (let iLat = 0; iLat <= 8; iLat++) {
+    const lat = 38.6 + iLat * 0.35;
+    for (let iLon = 0; iLon <= 6; iLon++) {
+      const lon = 8.0 + iLon * 0.35;
       points.push({ lat: Number(lat.toFixed(2)), lon: Number(lon.toFixed(2)) });
     }
   }
@@ -111,12 +116,13 @@ export function buildGridPoints(scope = 'sardegna') {
 }
 
 export async function fetchGridField(scope = 'sardegna') {
+  const pts = buildGridPoints(scope);
   try {
     const ciRes = await fetch(`./data/multimodel_14d_${scope}.json`);
     if (ciRes.ok) {
       const ciData = await ciRes.json();
       const ageHours = ciData?.generated_at ? (Date.now() - Date.parse(ciData.generated_at)) / 3600000 : 999;
-      if (Array.isArray(ciData?.grid) && ciData.grid.length > 0 && ageHours < 10) {
+      if (Array.isArray(ciData?.grid) && ciData.grid.length === pts.length && ageHours < 10) {
         return { grid: ciData.grid, source: 'ci_multimodel_snapshot' };
       }
     }
@@ -124,10 +130,9 @@ export async function fetchGridField(scope = 'sardegna') {
     // Prosegue verso chiamata live
   }
 
-  const pts = buildGridPoints(scope);
-  const params = new URLSearchParams({
-    latitude: pts.map((p) => p.lat).join(','),
-    longitude: pts.map((p) => p.lon).join(','),
+  const queryForPoints = (chunk) => new URLSearchParams({
+    latitude: chunk.map((p) => p.lat).join(','),
+    longitude: chunk.map((p) => p.lon).join(','),
     hourly: [
       'temperature_2m',
       'dew_point_2m',
@@ -149,21 +154,34 @@ export async function fetchGridField(scope = 'sardegna') {
     forecast_days: String(CONFIG.timeline.forecastDays)
   });
 
-  const url = `${CONFIG.apis.openMeteoForecast}?${params.toString()}`;
-  const result = await fetchJsonSafe(url, `grid14_mm_${scope}`, 45);
+  // Mantiene le URL corte e non sovraccarica l'API con un'unica risposta
+  // enorme. Le richieste sono indipendenti e le chiavi cache sono versionate.
+  const chunks = scope === 'europa'
+    ? Array.from({ length: Math.ceil(pts.length / 40) }, (_, i) => pts.slice(i * 40, (i + 1) * 40))
+    : [pts];
+  const results = await Promise.all(chunks.map(async (chunk, i) => {
+    const url = `${CONFIG.apis.openMeteoForecast}?${queryForPoints(chunk).toString()}`;
+    return { chunk, result: await fetchJsonSafe(url, `grid14_mm_${scope}_v2_${i}`, 45) };
+  }));
 
-  if (!result.data) {
-    return { grid: null, source: result.source };
+  if (results.some(({ result }) => !result.data)) {
+    const source = results.some(({ result }) => result.source.includes('rate_limited')) ? 'rate_limited_fallback' : 'error';
+    return { grid: null, source };
   }
 
-  const list = Array.isArray(result.data) ? result.data : [result.data];
+  const list = results.flatMap(({ result }) => Array.isArray(result.data) ? result.data : [result.data]);
+  if (list.length !== pts.length || list.some((item) => !item?.hourly?.time?.length)) {
+    return { grid: null, source: 'incomplete_response' };
+  }
+  const source = results.every(({ result }) => result.source === 'cache') ? 'cache'
+    : results.every(({ result }) => result.source === 'live') ? 'live' : 'live_mixed';
   return {
     grid: list.map((item, idx) => ({
       lat: item.latitude ?? pts[idx]?.lat,
       lon: item.longitude ?? pts[idx]?.lon,
       hourly: item.hourly
     })),
-    source: result.source
+    source
   };
 }
 
@@ -174,10 +192,18 @@ export async function fetchGridField(scope = 'sardegna') {
 export async function fetchMarineGrid(scope = 'sardegna') {
   const pts = scope === 'europa'
     ? [
-        { lat: 36.5, lon: -6.5 }, { lat: 38.0, lon: 1.5 }, { lat: 41.0, lon: 4.5 },
-        { lat: 40.5, lon: 8.1 }, { lat: 39.2, lon: 9.7 }, { lat: 38.2, lon: 12.8 },
-        { lat: 36.5, lon: 15.5 }, { lat: 39.5, lon: 19.0 }, { lat: 43.0, lon: 15.0 },
-        { lat: 46.5, lon: -4.5 }, { lat: 51.0, lon: -7.0 }, { lat: 35.5, lon: 22.0 }
+        // Campioni esclusivamente marini: Nord Atlantico, Mare del Nord,
+        // Baltico, Mediterraneo e Mar Nero. La griglia meteo a terra non viene
+        // riutilizzata per le onde.
+        { lat: 37, lon: -10 }, { lat: 41, lon: -10 }, { lat: 45, lon: -9 }, { lat: 49, lon: -7 },
+        { lat: 53, lon: -5 }, { lat: 57, lon: -4 }, { lat: 61, lon: -2 },
+        { lat: 55, lon: 2 }, { lat: 58, lon: 4 }, { lat: 61, lon: 7 }, { lat: 63, lon: 11 },
+        { lat: 55, lon: 12 }, { lat: 58, lon: 16 }, { lat: 60, lon: 21 }, { lat: 57, lon: 25 },
+        { lat: 36, lon: -6 }, { lat: 38, lon: -2 }, { lat: 40, lon: 2 }, { lat: 42, lon: 5 },
+        { lat: 39, lon: 7 }, { lat: 36, lon: 8 }, { lat: 39, lon: 11 }, { lat: 42, lon: 12 },
+        { lat: 36, lon: 14 }, { lat: 39, lon: 16 }, { lat: 42, lon: 18 }, { lat: 35, lon: 20 },
+        { lat: 38, lon: 22 }, { lat: 41, lon: 24 }, { lat: 36, lon: 26 }, { lat: 39, lon: 28 },
+        { lat: 42, lon: 31 }, { lat: 45, lon: 34 }
       ]
     : [
         { lat: 40.96, lon: 8.15 }, { lat: 41.27, lon: 9.20 }, { lat: 41.10, lon: 9.55 },

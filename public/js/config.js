@@ -16,8 +16,8 @@ export const CONFIG = {
       bearing: 0
     },
     europa: {
-      center: [9.5, 44.5],
-      zoom: 4.1,
+      center: [16, 52.5],
+      zoom: 2.8,
       pitch: 0,
       bearing: 0
     }
@@ -30,12 +30,12 @@ export const CONFIG = {
     ingvEarthquakes: 'https://webservices.ingv.it/fdsnws/event/1/query',
     usgsEarthquakes: 'https://earthquake.usgs.gov/fdsnws/event/1/query',
     nasaGibsInfrared: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Night/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png',
-    nasaGibsInfraredDay: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_Brightness_Temp_BandI5_Day/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png'
+    nasaGibsInfraredDay: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Day/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png'
   },
 
   // RainViewer free public tier si ferma a zoom 7 -> overzoom automatico fino a z20
   rainViewerMaxZoom: 7,
-  gibsMaxZoom: 7,
+  gibsMaxZoom: 9,
 
   // Basemap 100% gratuite SENZA API KEY (OpenFreeMap vettoriale + Esri Satellite + OpenTopoMap)
   basemaps: {

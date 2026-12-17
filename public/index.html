@@ -13,7 +13,7 @@
       <span class="dot"></span>
       <div>
         <h1>SardegnaMeteo Zero</h1>
-        <p class="subtitle">Mappa a livelli stile Windy · Triangolazione 14g · Onde · Terremoti (0 €)</p>
+        <p class="subtitle">Europa e Sardegna · Modelli a 14 giorni · onde e sensori</p>
       </div>
     </div>
 
@@ -55,18 +55,25 @@
         <div class="lightning-frame-head"><strong>⚡ Fulminazioni in tempo reale</strong><span>Fonte: Blitzortung · mappa indicativa</span></div>
         <iframe title="Tracker fulmini live Blitzortung" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="https://map.blitzortung.org/index.php?interactive=1&amp;NavigationControl=0&amp;FullScreenControl=0&amp;Cookies=0&amp;InfoDiv=0&amp;MenuButtonDiv=1&amp;ScaleControl=1&amp;Advertisment=0#7/40.08/9.05"></iframe>
       </section>
+      <section id="severe-frame-panel" class="severe-frame-panel" aria-label="Segnalazioni europee di eventi meteo severi" hidden>
+        <div class="severe-frame-head"><strong>⚠️ Segnalazioni eventi severi · ESWD/ESSL</strong><button id="btn-close-severe" type="button" aria-label="Chiudi segnalazioni">×</button></div>
+        <iframe title="Mappa ESSL delle segnalazioni europee di eventi meteo severi" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="https://eswd.eu/?embed=true"></iframe>
+      </section>
 
       <div id="map-legend" class="map-legend"></div>
 
       <aside class="layer-box" aria-label="Livelli mappa">
         <h3>Overlay &amp; Sensori</h3>
         <label><input type="checkbox" id="chk-heatmap" checked /> Mappa grafica colori</label>
-        <label class="range-label" for="overlay-opacity">Intensità colori <span id="overlay-opacity-value">100%</span></label>
+        <label class="range-label" for="overlay-opacity">Intensità colori <span id="overlay-opacity-value">120%</span></label>
         <input id="overlay-opacity" type="range" min="50" max="160" value="120" aria-label="Intensità dei colori meteo" />
         <label><input type="checkbox" id="chk-wind" checked /> Particelle vento (60 FPS)</label>
         <label><input type="checkbox" id="chk-radar" /> Radar RainViewer</label>
-        <label><input type="checkbox" id="chk-infrared" /> Sat Infrarossi Nubi (IR)</label>
+        <label><input type="checkbox" id="chk-infrared" /> IR · Temperatura sommità nubi</label>
+        <span class="layer-info">Temperatura delle nubi NASA MODIS · prodotto diurno/notturno automatico, aggiornato ai passaggi del satellite.</span>
         <label><input type="checkbox" id="chk-lightning" /> Fulmini live</label>
+        <label><input type="checkbox" id="chk-severe" /> Segnalazioni eventi severi (ESWD)</label>
+        <span class="layer-info">Rapporti osservati recenti; non sono previsioni di supercelle.</span>
         <label><input type="checkbox" id="chk-stations" checked /> Stazioni Sardegna</label>
         <label><input type="checkbox" id="chk-beaches" checked /> Spiagge &amp; Onde</label>
         <label><input type="checkbox" id="chk-quakes" checked /> Terremoti (INGV)</label>
@@ -104,10 +111,7 @@
       <div id="tab-quakes" class="tab-content"></div>
       <div id="tab-webcams" class="tab-content"></div>
 
-      <footer class="panel-footer">
-        Dati 0 €: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> ·
-        NASA GIBS · RainViewer · INGV · OpenFreeMap
-      </footer>
+      <footer class="panel-footer">Fonti: Open-Meteo · NASA GIBS · RainViewer · INGV · OpenFreeMap · ESSL</footer>
     </aside>
   </main>
 

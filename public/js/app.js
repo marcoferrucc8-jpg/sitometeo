@@ -9,6 +9,8 @@ import {
 import { fetchRecentEarthquakes } from './earthquakes.js';
 import {
   sampleGridAtPoint,
+  sampleExtractedGridAtPoint,
+  preExtractGrid,
   sampleMarineAtPoint,
   computeBeachShelterIndex,
   computeSardiniaIndices,
@@ -35,6 +37,8 @@ const state = {
   times: [],
   grid: null,
   marine: null,
+  sardegnaGrid: null,
+  sardegnaMarine: null,
   stations: null,
   microzones: null,
   beaches: null,
@@ -67,24 +71,18 @@ const els = {
   }
 };
 
-function safeHttpUrl(url) {
-  try {
-    const u = new URL(String(url));
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '#';
-  } catch {
-    return '#';
-  }
-}
-
 function setStatusBadge(source) {
   const labels = {
     ci_multimodel_snapshot: ['Snapshot 14g Triangolato (0 €)', 'good'],
     live: ['Live Multi-Modello 14g (0 €)', 'good'],
+    live_mixed: ['Dati Live + Cache Multi-Modello', 'info'],
     cache: ['Cache Locale 14g (0 €)', 'info'],
-    rate_limited_fallback: ['Rate-Limit Guard · Fallback', 'warn'],
+    rate_limited_fallback: ['Limite API · dati precedenti', 'warn'],
     stale_cache_cooldown: ['Cooldown · Cache', 'warn'],
     offline_cache: ['Offline · Cache', 'warn'],
-    fallback_snapshot: ['Snapshot Statico Offline', 'warn']
+    fallback_snapshot: ['Snapshot Statico Offline', 'warn'],
+    incomplete_response: ['Griglia incompleta · dati precedenti', 'warn'],
+    error: ['Dati live non disponibili', 'warn']
   };
   const [text, cls] = labels[source] || ['Dati Statici', 'info'];
   els.statusBadge.textContent = text;
@@ -98,6 +96,21 @@ function switchTab(name) {
   for (const [k, panel] of Object.entries(els.tabPanels)) {
     panel.classList.toggle('active', k === name);
   }
+}
+
+function activateSardegnaScope(mapCtrl) {
+  if (state.scope === 'sardegna') return;
+  const preferredTime = state.times[state.timeIndex];
+  state.scope = 'sardegna';
+  document.getElementById('btn-scope-sardegna').classList.add('active');
+  document.getElementById('btn-scope-europa').classList.remove('active');
+  mapCtrl.setView('sardegna');
+  if (state.sardegnaGrid) {
+    state.grid = state.sardegnaGrid;
+    initTimelineFromGrid(state.grid, preferredTime);
+  }
+  if (state.sardegnaMarine) state.marine = state.sardegnaMarine;
+  refreshComputedViews(mapCtrl);
 }
 
 function buildBasemapPreviewMenu(mapCtrl) {
@@ -174,17 +187,18 @@ async function loadStaticGeoData() {
   state.webcams = camJson.webcams || [];
 }
 
-function initTimelineFromGrid(grid) {
+function initTimelineFromGrid(grid, preferredTime = null) {
   const times = grid?.[0]?.hourly?.time;
   if (Array.isArray(times) && times.length > 0) {
     state.times = times;
-    const nowMs = Date.now();
+    const preferredMs = preferredTime ? Date.parse(preferredTime) : NaN;
+    const targetMs = Number.isFinite(preferredMs) ? preferredMs : Date.now();
     let bestIdx = 0;
     let bestDiff = Infinity;
     times.forEach((t, idx) => {
       const ms = Date.parse(t);
-      if (!Number.isNaN(ms) && Math.abs(ms - nowMs) < bestDiff) {
-        bestDiff = Math.abs(ms - nowMs);
+      if (!Number.isNaN(ms) && Math.abs(ms - targetMs) < bestDiff) {
+        bestDiff = Math.abs(ms - targetMs);
         bestIdx = idx;
       }
     });
@@ -221,12 +235,30 @@ function updateTimeDisplay() {
   }
 }
 
-function computeScoredBeaches() {
+function nearestTimeIndex(times, preferredTime) {
+  if (!Array.isArray(times) || !times.length || !preferredTime) return 0;
+  const targetMs = Date.parse(preferredTime);
+  if (!Number.isFinite(targetMs)) return 0;
+  let bestIndex = 0;
+  let bestDiff = Infinity;
+  times.forEach((time, index) => {
+    const ms = Date.parse(time);
+    if (Number.isFinite(ms) && Math.abs(ms - targetMs) < bestDiff) {
+      bestDiff = Math.abs(ms - targetMs);
+      bestIndex = index;
+    }
+  });
+  return bestIndex;
+}
+
+function computeScoredBeaches(grid, marineGrid, timeIndex, times, extractedGrid) {
   if (!state.beaches?.features) return [];
   return state.beaches.features.map((feat) => {
     const [lon, lat] = feat.geometry.coordinates;
-    const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
-    const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
+    const weather = extractedGrid
+      ? sampleExtractedGridAtPoint(extractedGrid, lat, lon)
+      : sampleGridAtPoint(grid, lat, lon, timeIndex, state.triangulationMode);
+    const marine = sampleMarineAtPoint(marineGrid, lat, lon, timeIndex, times[timeIndex]);
     const shelter = computeBeachShelterIndex(feat.properties, weather, marine);
     feat.properties.shelter_score = shelter.score;
     return {
@@ -256,24 +288,47 @@ function refreshComputedViews(mapCtrl) {
   const activeLayerCfg = CONFIG.weatherLayers.find((l) => l.id === state.mode) || CONFIG.weatherLayers[0];
   renderLegend(els.legendBox, activeLayerCfg);
 
-  const scoredBeaches = computeScoredBeaches();
+  const localGrid = state.sardegnaGrid || (state.scope === 'sardegna' ? state.grid : []);
+  const localMarine = state.sardegnaMarine || (state.scope === 'sardegna' ? state.marine : null);
+  const localTimes = localGrid?.[0]?.hourly?.time || state.times;
+  const localTimeIndex = nearestTimeIndex(localTimes, state.times[state.timeIndex]);
+  const localExtractedGrid = preExtractGrid(localGrid, localTimeIndex, state.triangulationMode);
+  const scoredBeaches = computeScoredBeaches(localGrid, localMarine, localTimeIndex, localTimes, localExtractedGrid);
+  const extractedCurrentGrid = preExtractGrid(state.grid, state.timeIndex, state.triangulationMode);
+  const stationsWithForecast = state.stations ? {
+    ...state.stations,
+    features: (state.stations.features || []).map((feature) => {
+      const [lon, lat] = feature.geometry.coordinates;
+      const forecast = sampleExtractedGridAtPoint(extractedCurrentGrid, lat, lon);
+      return {
+        ...feature,
+        properties: {
+          ...feature.properties,
+          forecastWindKmh: forecast ? Math.round(forecast.windSpeedKmh) : null,
+          forecastRainMmH: forecast ? Number(forecast.precipMm.toFixed(1)) : null
+        }
+      };
+    })
+  } : null;
   mapCtrl.upsertGeoJsonLayers({
-    stations: state.stations,
+    stations: stationsWithForecast,
     microzones: state.microzones,
     beaches: state.beaches,
     webcams: state.webcams,
     earthquakes: state.earthquakes.geojson
   });
 
-  const indices = computeSardiniaIndices(state.grid, state.timeIndex, state.triangulationMode);
-  const bulletins = generateMicrozoneBulletins(state.microzones, state.grid, state.timeIndex, state.triangulationMode);
+  const indices = computeSardiniaIndices(localGrid, localTimeIndex, state.triangulationMode);
+  const bulletins = generateMicrozoneBulletins(state.microzones, localGrid, localTimeIndex, state.triangulationMode);
 
   renderIndicesAndBulletins(els.tabPanels.bulletins, indices, bulletins, (lon, lat, name) => {
+    activateSardegnaScope(mapCtrl);
     mapCtrl.flyToPoint(lon, lat, 10);
     inspectCoordinates(lat, lon, name, 'Micro-zona Sardegna');
   });
 
   renderBeachesList(els.tabPanels.beaches, scoredBeaches, (beach) => {
+    activateSardegnaScope(mapCtrl);
     mapCtrl.flyToPoint(beach.lon, beach.lat, 12);
     switchTab('inspector');
     renderPointInspector(els.tabPanels.inspector, {
@@ -304,6 +359,7 @@ function refreshComputedViews(mapCtrl) {
   });
 
   renderWebcamsList(els.tabPanels.webcams, state.webcams, (lon, lat) => {
+    activateSardegnaScope(mapCtrl);
     mapCtrl.flyToPoint(lon, lat, 11.5);
   });
 }
@@ -379,7 +435,10 @@ async function bootstrap() {
           shelter
         });
       } else if (feature.layer.id === 'webcams-layer') {
-        const camUrl = safeHttpUrl(p.source_url);
+        const videoId = /^[A-Za-z0-9_-]{11}$/.test(String(p.youtube_video_id || '')) ? p.youtube_video_id : null;
+        const previewHtml = videoId
+          ? `<div class="cam-preview"><iframe title="Webcam Sardegna live" src="https://www.youtube-nocookie.com/embed/${videoId}?rel=0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+          : '<p class="muted small">Anteprima non disponibile per questa sorgente.</p>';
         switchTab('inspector');
         renderPointInspector(els.tabPanels.inspector, {
           title: p.name,
@@ -387,10 +446,10 @@ async function bootstrap() {
           lat,
           lon,
           weather: sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode),
-          extraHtml: `<p><a class="btn-mini link" href="${camUrl}" target="_blank" rel="noopener noreferrer">Apri webcam live esterna ↗</a></p>`
+          extraHtml: previewHtml
         });
       } else {
-        inspectCoordinates(lat, lon, p.name || 'Stazione', p.provider || 'Punto Sardegna');
+        inspectCoordinates(lat, lon, p.name || 'Stazione', `${p.provider || 'Punto meteo'} · previsione interpolata`);
       }
     }
   });
@@ -410,18 +469,22 @@ async function bootstrap() {
   let fallbackSnapshot = null;
   if (gridRes.grid) {
     state.grid = gridRes.grid;
+    state.sardegnaGrid = gridRes.grid;
     setStatusBadge(gridRes.source);
   } else {
     fallbackSnapshot = await fetchLocalFallbackSnapshot();
     state.grid = fallbackSnapshot?.sample_wind_field || [];
+    state.sardegnaGrid = state.grid;
     setStatusBadge('fallback_snapshot');
   }
 
   if (marineRes.marine) {
     state.marine = marineRes.marine;
+    state.sardegnaMarine = marineRes.marine;
   } else {
     if (!fallbackSnapshot) fallbackSnapshot = await fetchLocalFallbackSnapshot();
     state.marine = fallbackSnapshot?.sample_wind_field || null;
+    state.sardegnaMarine = state.marine;
   }
 
   initTimelineFromGrid(state.grid);
@@ -439,32 +502,43 @@ async function bootstrap() {
   });
 
   document.getElementById('btn-scope-sardegna').addEventListener('click', async () => {
+    const preferredTime = state.times[state.timeIndex];
     state.scope = 'sardegna';
     document.getElementById('btn-scope-sardegna').classList.add('active');
     document.getElementById('btn-scope-europa').classList.remove('active');
     mapCtrl.setView('sardegna');
     const [res, mRes] = await Promise.all([fetchGridField('sardegna'), fetchMarineGrid('sardegna')]);
+    if (state.scope !== 'sardegna') return;
     if (res.grid) {
       state.grid = res.grid;
-      setStatusBadge(res.source);
-      initTimelineFromGrid(state.grid);
+      state.sardegnaGrid = res.grid;
+      initTimelineFromGrid(state.grid, preferredTime);
+    } else if (state.sardegnaGrid) {
+      state.grid = state.sardegnaGrid;
+      initTimelineFromGrid(state.grid, preferredTime);
     }
-    if (mRes.marine) state.marine = mRes.marine;
+    if (mRes.marine) {
+      state.marine = mRes.marine;
+      state.sardegnaMarine = mRes.marine;
+    }
+    setStatusBadge(res.source);
     refreshComputedViews(mapCtrl);
   });
 
   document.getElementById('btn-scope-europa').addEventListener('click', async () => {
+    const preferredTime = state.times[state.timeIndex];
     state.scope = 'europa';
     document.getElementById('btn-scope-europa').classList.add('active');
     document.getElementById('btn-scope-sardegna').classList.remove('active');
     mapCtrl.setView('europa');
     const [res, mRes] = await Promise.all([fetchGridField('europa'), fetchMarineGrid('europa')]);
+    if (state.scope !== 'europa') return;
     if (res.grid) {
       state.grid = res.grid;
-      setStatusBadge(res.source);
-      initTimelineFromGrid(state.grid);
+      initTimelineFromGrid(state.grid, preferredTime);
     }
     if (mRes.marine) state.marine = mRes.marine;
+    setStatusBadge(res.source);
     refreshComputedViews(mapCtrl);
   });
 
@@ -484,7 +558,25 @@ async function bootstrap() {
     mapCtrl.setInfraredLayer(e.target.checked);
   });
   document.getElementById('chk-lightning').addEventListener('change', (e) => {
-    document.getElementById('lightning-frame-panel').hidden = !e.target.checked;
+    const lightningPanel = document.getElementById('lightning-frame-panel');
+    lightningPanel.hidden = !e.target.checked;
+    if (e.target.checked) {
+      severePanel.hidden = true;
+      severeToggle.checked = false;
+    }
+  });
+  const severeToggle = document.getElementById('chk-severe');
+  const severePanel = document.getElementById('severe-frame-panel');
+  severeToggle.addEventListener('change', (e) => {
+    severePanel.hidden = !e.target.checked;
+    if (e.target.checked) {
+      document.getElementById('lightning-frame-panel').hidden = true;
+      document.getElementById('chk-lightning').checked = false;
+    }
+  });
+  document.getElementById('btn-close-severe').addEventListener('click', () => {
+    severePanel.hidden = true;
+    severeToggle.checked = false;
   });
   document.getElementById('chk-stations').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('stations-layer', e.target.checked);

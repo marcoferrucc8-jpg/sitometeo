@@ -3,7 +3,7 @@
 Aggiorna gli snapshot statici gratuiti da Open-Meteo (uso non commerciale):
 1. public/data/snapshot_sardegna.json (fallback leggero immediato)
 2. public/data/multimodel_14d_sardegna.json e multimodel_14d_europa.json
-   (griglia triangolata 14 giorni ECMWF+ICON+GFS con passo 6-orario oltre il giorno 3
+   (griglia triangolata 14 giorni ECMWF+ICON+GFS campionata ogni 3 ore
    per mantenere i file compatti e garantire 0 chiamate API per visitatore).
 
 Regola Zero-Cost: in caso di HTTP 429 o rete assente, esce con codice 0 preservando i dati precedenti.
@@ -42,17 +42,15 @@ GRID_POINTS = [
 def build_scope_points(scope: str) -> list[tuple[float, float]]:
     pts = []
     if scope == "europa":
-        for lat in range(35, 56, 5):
-            for lon in range(-8, 23, 6):
+        for lat in range(33, 73, 3):
+            for lon in range(-12, 46, 3):
                 pts.append((float(lat), float(lon)))
         return pts
-    lat = 38.6
-    while lat <= 41.41:
-        lon = 8.0
-        while lon <= 10.11:
+    for i_lat in range(9):
+        lat = 38.6 + i_lat * 0.35
+        for i_lon in range(7):
+            lon = 8.0 + i_lon * 0.35
             pts.append((round(lat, 2), round(lon, 2)))
-            lon += 0.35
-        lat += 0.35
     return pts
 
 
@@ -112,32 +110,37 @@ def downsample_hourly(hourly: dict, step: int = 3) -> dict:
 
 def update_multimodel_scope(scope: str, now_iso: str) -> None:
     pts = build_scope_points(scope)
-    qs = urllib.parse.urlencode(
-        {
-            "latitude": ",".join(str(p[0]) for p in pts),
-            "longitude": ",".join(str(p[1]) for p in pts),
-            "hourly": ",".join([
-                "temperature_2m", "dew_point_2m", "pressure_msl", "precipitation",
-                "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
-                "wind_speed_500hPa", "wind_direction_500hPa",
-                "cape", "lifted_index", "cloud_cover",
-            ]),
+    grid = []
+    variables = ",".join([
+        "temperature_2m", "dew_point_2m", "pressure_msl", "precipitation",
+        "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+        "wind_speed_500hPa", "wind_direction_500hPa",
+        "cape", "lifted_index", "cloud_cover",
+    ])
+    # Blocchi limitati per tenere le richieste affidabili anche sulla griglia
+    # europea estesa. Non scrive il file finché tutti i blocchi non sono validi.
+    for start in range(0, len(pts), 40):
+        chunk = pts[start:start + 40]
+        qs = urllib.parse.urlencode({
+            "latitude": ",".join(str(p[0]) for p in chunk),
+            "longitude": ",".join(str(p[1]) for p in chunk),
+            "hourly": variables,
             "models": "ecmwf_ifs025,icon_seamless,gfs_seamless",
             "wind_speed_unit": "kmh",
             "timezone": "Europe/Rome",
             "past_days": "3",
             "forecast_days": "14",
-        }
-    )
-    raw = fetch_json(f"https://api.open-meteo.com/v1/forecast?{qs}")
-    items = raw if isinstance(raw, list) else [raw]
-    grid = []
-    for idx, (lat, lon) in enumerate(pts):
-        if idx < len(items):
+        })
+        raw = fetch_json(f"https://api.open-meteo.com/v1/forecast?{qs}")
+        items = raw if isinstance(raw, list) else [raw]
+        if len(items) != len(chunk):
+            raise ValueError(f"Risposta incompleta Open-Meteo: {len(items)} di {len(chunk)} punti")
+        for idx, item in enumerate(items):
+            lat, lon = chunk[idx]
             grid.append({
-                "lat": items[idx].get("latitude", lat),
-                "lon": items[idx].get("longitude", lon),
-                "hourly": downsample_hourly(items[idx].get("hourly", {}), step=3),
+                "lat": item.get("latitude", lat),
+                "lon": item.get("longitude", lon),
+                "hourly": downsample_hourly(item.get("hourly", {}), step=3),
             })
 
     out_path = DATA_DIR / f"multimodel_14d_{scope}.json"

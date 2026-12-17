@@ -18,6 +18,7 @@ export class MapController {
     this.windLayer = null;
     this.heatmapLayer = null;
     this.currentBasemap = 'dark';
+    this.scope = 'sardegna';
 
     // Stato persistente dei layer custom per ripristino dopo setStyle()
     this.geoData = {};
@@ -75,7 +76,7 @@ export class MapController {
       });
     }
 
-    return { version: 8, sources, layers };
+    return { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources, layers };
   }
 
   init() {
@@ -115,6 +116,7 @@ export class MapController {
 
     this.map.on('click', (e) => {
       const featureLayers = [
+        'earthquakes-clusters-layer',
         'earthquakes-layer',
         'stations-layer',
         'beaches-layer',
@@ -123,6 +125,13 @@ export class MapController {
       ].filter((id) => this.map.getLayer(id));
       const features = featureLayers.length ? this.map.queryRenderedFeatures(e.point, { layers: featureLayers }) : [];
       if (features.length > 0) {
+        if (features[0].layer.id === 'earthquakes-clusters-layer') {
+          const clusterId = features[0].properties.cluster_id;
+          this.map.getSource('earthquakes').getClusterExpansionZoom(clusterId, (err, zoom) => {
+            if (!err) this.map.easeTo({ center: features[0].geometry.coordinates, zoom, duration: 500 });
+          });
+          return;
+        }
         this.onFeatureClick?.(features[0]);
       } else {
         this.onMapClick?.(e.lngLat.lat, e.lngLat.lng);
@@ -139,6 +148,18 @@ export class MapController {
 
   setView(scope) {
     const view = CONFIG.views[scope] || CONFIG.views.sardegna;
+    this.scope = scope;
+    this.updateLocalLayerVisibility();
+    if (scope === 'europa') {
+      this.map.fitBounds([[-13, 33], [45, 72]], {
+        padding: { top: 42, right: 52, bottom: 94, left: 52 },
+        maxZoom: view.zoom,
+        pitch: view.pitch,
+        bearing: view.bearing,
+        duration: 900
+      });
+      return;
+    }
     this.map.flyTo({
       center: view.center,
       zoom: view.zoom,
@@ -146,6 +167,17 @@ export class MapController {
       bearing: view.bearing,
       duration: 900
     });
+  }
+
+  updateLocalLayerVisibility() {
+    const localLayers = ['stations-layer', 'stations-label-layer', 'beaches-layer', 'webcams-layer', 'microzones-layer'];
+    for (const id of localLayers) {
+      if (!this.map?.getLayer(id)) continue;
+      const visible = this.scope === 'sardegna' && (id === 'stations-label-layer'
+        ? this.layerVis['stations-layer']
+        : this.layerVis[id]);
+      this.map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+    }
   }
 
   setBasemap(key) {
@@ -212,6 +244,31 @@ export class MapController {
           }
         });
       }
+      if (!this.map.getLayer('stations-label-layer')) {
+        this.map.addLayer({
+          id: 'stations-label-layer',
+          type: 'symbol',
+          source: 'stations',
+          minzoom: 8,
+          layout: {
+            visibility: this.scope === 'sardegna' ? 'visible' : 'none',
+            'text-field': ['concat',
+              ['to-string', ['coalesce', ['get', 'forecastWindKmh'], '—']], ' km/h · ',
+              ['to-string', ['coalesce', ['get', 'forecastRainMmH'], '—']], ' mm/h'],
+            'text-font': ['Open Sans Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.65],
+            'text-anchor': 'top',
+            'text-allow-overlap': true,
+            'text-ignore-placement': true
+          },
+          paint: {
+            'text-color': '#ffffff',
+            'text-halo-color': '#111827',
+            'text-halo-width': 2.2
+          }
+        });
+      }
     }
 
     if (this.geoData.beaches) {
@@ -265,15 +322,44 @@ export class MapController {
     }
 
     if (this.geoData.earthquakes) {
-      this.ensureSource('earthquakes', this.geoData.earthquakes);
+      this.ensureSource('earthquakes', this.geoData.earthquakes, { cluster: true, clusterRadius: 42, clusterMaxZoom: 7 });
+      if (!this.map.getLayer('earthquakes-clusters-layer')) {
+        this.map.addLayer({
+          id: 'earthquakes-clusters-layer',
+          type: 'circle',
+          source: 'earthquakes',
+          filter: ['has', 'point_count'],
+          layout: { visibility: this.layerVis['earthquakes-layer'] ? 'visible' : 'none' },
+          paint: {
+            'circle-radius': ['step', ['get', 'point_count'], 15, 20, 20, 100, 26],
+            'circle-color': '#f59e0b',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff'
+          }
+        });
+        this.map.addLayer({
+          id: 'earthquakes-cluster-count',
+          type: 'symbol',
+          source: 'earthquakes',
+          filter: ['has', 'point_count'],
+          layout: {
+            visibility: this.layerVis['earthquakes-layer'] ? 'visible' : 'none',
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-font': ['Open Sans Bold'],
+            'text-size': 12
+          },
+          paint: { 'text-color': '#111827' }
+        });
+      }
       if (!this.map.getLayer('earthquakes-layer')) {
         this.map.addLayer({
           id: 'earthquakes-layer',
           type: 'circle',
           source: 'earthquakes',
+          filter: ['!', ['has', 'point_count']],
           layout: { visibility: this.layerVis['earthquakes-layer'] ? 'visible' : 'none' },
           paint: {
-            'circle-radius': ['+', 5, ['*', ['coalesce', ['get', 'mag'], 2], 2.2]],
+            'circle-radius': ['+', 4, ['*', ['coalesce', ['get', 'mag'], 2], 1.25]],
             'circle-color': [
               'case',
               ['>=', ['coalesce', ['get', 'mag'], 2], 4.5], 'rgba(239, 68, 68, 0.85)',
@@ -287,28 +373,39 @@ export class MapController {
       }
     }
 
+    this.updateLocalLayerVisibility();
+
     if (!this.hoverBound) {
       this.hoverBound = true;
-      for (const lyr of ['stations-layer', 'beaches-layer', 'webcams-layer', 'microzones-layer', 'earthquakes-layer']) {
+      for (const lyr of ['stations-layer', 'stations-label-layer', 'beaches-layer', 'webcams-layer', 'microzones-layer', 'earthquakes-layer', 'earthquakes-clusters-layer']) {
         this.map.on('mouseenter', lyr, () => { this.map.getCanvas().style.cursor = 'pointer'; });
         this.map.on('mouseleave', lyr, () => { this.map.getCanvas().style.cursor = ''; });
       }
     }
   }
 
-  ensureSource(id, data) {
+  ensureSource(id, data, options = {}) {
     const existing = this.map.getSource(id);
     if (existing) {
       existing.setData(data);
     } else {
-      this.map.addSource(id, { type: 'geojson', data });
+      this.map.addSource(id, { type: 'geojson', data, ...options });
     }
   }
 
   setLayerVisibility(layerId, visible) {
     this.layerVis[layerId] = visible;
-    if (!this.map || !this.map.getLayer(layerId)) return;
-    this.map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
+    if (!this.map) return;
+    const ids = layerId === 'earthquakes-layer'
+      ? [layerId, 'earthquakes-clusters-layer', 'earthquakes-cluster-count']
+      : layerId === 'stations-layer' ? [layerId, 'stations-label-layer'] : [layerId];
+    for (const id of ids) {
+      if (this.map.getLayer(id)) {
+        const isLocal = ['stations-layer', 'stations-label-layer', 'beaches-layer', 'webcams-layer', 'microzones-layer'].includes(id);
+        const isVisible = visible && (!isLocal || this.scope === 'sardegna') && (id !== 'stations-label-layer' || this.layerVis['stations-layer']);
+        this.map.setLayoutProperty(id, 'visibility', isVisible ? 'visible' : 'none');
+      }
+    }
   }
 
   setWindParticlesVisible(visible) {
@@ -364,31 +461,44 @@ export class MapController {
   }
 
   /**
-   * Mappa Infrarossi Nubi gratuita NASA GIBS (nessuna API key, overzoom fino a z20)
+   * Temperatura sommità nubi NASA MODIS GIBS, disponibile ai passaggi del
+   * satellite e non come prodotto geostazionario minuto per minuto.
    */
   setInfraredLayer(visible) {
     this.layerVis['infrared-layer'] = visible;
     if (!this.map) return;
 
-    if (!this.map.getSource('nasa-infrared')) {
-      this.map.addSource('nasa-infrared', {
-        type: 'raster',
-        tiles: [CONFIG.apis.nasaGibsInfraredDay],
-        tileSize: 256,
-        maxzoom: CONFIG.gibsMaxZoom,
-        attribution: 'NASA GIBS / VIIRS Infrared'
-      });
-      this.map.addLayer({
-        id: 'infrared-layer',
-        type: 'raster',
-        source: 'nasa-infrared',
-        minzoom: 0,
-        maxzoom: 20,
-        paint: { 'raster-opacity': 0.62, 'raster-contrast': 0.25 },
-        layout: { visibility: visible ? 'visible' : 'none' }
-      });
-    } else {
-      this.setLayerVisibility('infrared-layer', visible);
+    const romeHour = Number(new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Rome', hour: '2-digit', hourCycle: 'h23'
+    }).format(new Date()));
+    const useDayProduct = romeHour >= 6 && romeHour < 18;
+    const products = [
+      { key: 'day', sourceId: 'nasa-infrared-day', layerId: 'infrared-day-layer', url: CONFIG.apis.nasaGibsInfraredDay },
+      { key: 'night', sourceId: 'nasa-infrared-night', layerId: 'infrared-night-layer', url: CONFIG.apis.nasaGibsInfrared }
+    ];
+    for (const product of products) {
+      if (!this.map.getSource(product.sourceId)) {
+        this.map.addSource(product.sourceId, {
+          type: 'raster',
+          tiles: [product.url],
+          tileSize: 256,
+          maxzoom: CONFIG.gibsMaxZoom,
+          attribution: 'NASA GIBS / MODIS Cloud Top Temperature'
+        });
+      }
+      if (!this.map.getLayer(product.layerId)) {
+        this.map.addLayer({
+          id: product.layerId,
+          type: 'raster',
+          source: product.sourceId,
+          minzoom: 0,
+          maxzoom: 20,
+          paint: { 'raster-opacity': 0.78, 'raster-contrast': 0.3, 'raster-saturation': 0.15 },
+          layout: { visibility: 'none' }
+        });
+      }
+      const activeProduct = product.key === (useDayProduct ? 'day' : 'night');
+      this.map.setLayoutProperty(product.layerId, 'visibility', visible && activeProduct ? 'visible' : 'none');
     }
   }
 
