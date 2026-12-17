@@ -1,0 +1,35 @@
+{
+  "type": "FeatureCollection",
+  "name": "microzones_sardegna",
+  "metadata": {
+    "count": 25,
+    "description": "25 micro-zone meteorologiche e orografiche della Sardegna per bollettini deterministici e analisi Stau/Föhn"
+  },
+  "features": [
+    { "type": "Feature", "properties": { "id": "MZ01", "name": "Campidano di Cagliari & Golfo degli Angeli", "sector": "Sud", "orography": "pianura_costa", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.12, 39.22] } },
+    { "type": "Feature", "properties": { "id": "MZ02", "name": "Sulcis-Iglesiente & Costa Sud-Ovest", "sector": "Sud-Ovest", "orography": "rilievi_costieri", "stau_wind": "W", "foehn_wind": "NE" }, "geometry": { "type": "Point", "coordinates": [8.55, 39.18] } },
+    { "type": "Feature", "properties": { "id": "MZ03", "name": "Medio Campidano & Marmilla", "sector": "Sud-Centro", "orography": "pianura_interna", "stau_wind": "W", "foehn_wind": "E" }, "geometry": { "type": "Point", "coordinates": [8.88, 39.58] } },
+    { "type": "Feature", "properties": { "id": "MZ04", "name": "Oristanese & Penisola del Sinis", "sector": "Ovest", "orography": "pianura_laguna", "stau_wind": "NW", "foehn_wind": "E" }, "geometry": { "type": "Point", "coordinates": [8.52, 39.88] } },
+    { "type": "Feature", "properties": { "id": "MZ05", "name": "Planargia & Montiferru", "sector": "Centro-Ovest", "orography": "massiccio_costiero", "stau_wind": "NW", "foehn_wind": "SE" }, "geometry": { "type": "Point", "coordinates": [8.56, 40.18] } },
+    { "type": "Feature", "properties": { "id": "MZ06", "name": "Marghine & Goceano", "sector": "Centro-Nord", "orography": "altopiano_catena", "stau_wind": "NW", "foehn_wind": "SE" }, "geometry": { "type": "Point", "coordinates": [8.92, 40.34] } },
+    { "type": "Feature", "properties": { "id": "MZ07", "name": "Logudoro & Monte Acuto", "sector": "Nord-Interno", "orography": "vallate_colline", "stau_wind": "NW", "foehn_wind": "S" }, "geometry": { "type": "Point", "coordinates": [9.05, 40.60] } },
+    { "type": "Feature", "properties": { "id": "MZ08", "name": "Nurra & Riviera del Corallo (Alghero)", "sector": "Nord-Ovest", "orography": "costa_aperta", "stau_wind": "NW", "foehn_wind": "SE" }, "geometry": { "type": "Point", "coordinates": [8.28, 40.65] } },
+    { "type": "Feature", "properties": { "id": "MZ09", "name": "Sassarese & Golfo dell'Asinara Occidentale", "sector": "Nord-Ovest", "orography": "collina_costa", "stau_wind": "NW", "foehn_wind": "S" }, "geometry": { "type": "Point", "coordinates": [8.52, 40.78] } },
+    { "type": "Feature", "properties": { "id": "MZ10", "name": "Anglona & Bassa Valle del Coghinas", "sector": "Nord", "orography": "costa_foce", "stau_wind": "N", "foehn_wind": "S" }, "geometry": { "type": "Point", "coordinates": [8.84, 40.90] } },
+    { "type": "Feature", "properties": { "id": "MZ11", "name": "Gallura Costiera Nord & Bocche di Bonifacio", "sector": "Nord-Est", "orography": "stretto_venturi", "stau_wind": "W", "foehn_wind": "S" }, "geometry": { "type": "Point", "coordinates": [9.25, 41.20] } },
+    { "type": "Feature", "properties": { "id": "MZ12", "name": "Alta Gallura & Massiccio del Limbara", "sector": "Nord-Est Interno", "orography": "massiccio_granitico", "stau_wind": "NW", "foehn_wind": "SE" }, "geometry": { "type": "Point", "coordinates": [9.14, 40.86] } },
+    { "type": "Feature", "properties": { "id": "MZ13", "name": "Gallura Orientale, Olbia & Costa Smeralda", "sector": "Nord-Est", "orography": "golfi_isole", "stau_wind": "NE", "foehn_wind": "W" }, "geometry": { "type": "Point", "coordinates": [9.52, 40.94] } },
+    { "type": "Feature", "properties": { "id": "MZ14", "name": "Baronia & Monte Albo", "sector": "Est", "orography": "calcare_costiero", "stau_wind": "E", "foehn_wind": "W" }, "geometry": { "type": "Point", "coordinates": [9.66, 40.54] } },
+    { "type": "Feature", "properties": { "id": "MZ15", "name": "Barbagia di Nuoro & Supramonte", "sector": "Centro-Est", "orography": "altopiano_carsico", "stau_wind": "E", "foehn_wind": "W" }, "geometry": { "type": "Point", "coordinates": [9.42, 40.28] } },
+    { "type": "Feature", "properties": { "id": "MZ16", "name": "Gennargentu & Barbagia di Ollolai", "sector": "Centro-Montagna", "orography": "alta_montagna", "stau_wind": "E", "foehn_wind": "W" }, "geometry": { "type": "Point", "coordinates": [9.29, 40.03] } },
+    { "type": "Feature", "properties": { "id": "MZ17", "name": "Ogliastra Costiera (Tortolì - Baunei)", "sector": "Est", "orography": "falesie_golfo", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.68, 39.95] } },
+    { "type": "Feature", "properties": { "id": "MZ18", "name": "Ogliastra Interna & Tacchi", "sector": "Centro-Est", "orography": "valli_incise", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.50, 39.82] } },
+    { "type": "Feature", "properties": { "id": "MZ19", "name": "Mandrolisai & Barigadu", "sector": "Centro", "orography": "collina_interna", "stau_wind": "W", "foehn_wind": "E" }, "geometry": { "type": "Point", "coordinates": [9.06, 40.02] } },
+    { "type": "Feature", "properties": { "id": "MZ20", "name": "Sarcidano & Barbagia di Seùlo", "sector": "Centro-Sud", "orography": "altopiano", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.14, 39.75] } },
+    { "type": "Feature", "properties": { "id": "MZ21", "name": "Trexenta & Parteolla", "sector": "Sud-Interno", "orography": "colline_dolci", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.13, 39.50] } },
+    { "type": "Feature", "properties": { "id": "MZ22", "name": "Gerrei & Salto di Quirra", "sector": "Sud-Est Interno", "orography": "altopiano_monti", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.40, 39.54] } },
+    { "type": "Feature", "properties": { "id": "MZ23", "name": "Sarrabus & Costa Rei", "sector": "Sud-Est", "orography": "costa_orientale", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.57, 39.32] } },
+    { "type": "Feature", "properties": { "id": "MZ24", "name": "Sette Fratelli & Basso Flumendosa", "sector": "Sud-Est", "orography": "massiccio_costiero", "stau_wind": "SE", "foehn_wind": "NW" }, "geometry": { "type": "Point", "coordinates": [9.44, 39.26] } },
+    { "type": "Feature", "properties": { "id": "MZ25", "name": "Arcipelago della Maddalena & Caprera", "sector": "Estremo Nord-Est", "orography": "arcipelago", "stau_wind": "W", "foehn_wind": "S" }, "geometry": { "type": "Point", "coordinates": [9.41, 41.22] } }
+  ]
+}

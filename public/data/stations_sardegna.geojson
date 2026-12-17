@@ -1,0 +1,311 @@
+{
+  "type": "FeatureCollection",
+  "name": "stations_sardegna",
+  "metadata": {
+    "source": "Rete di riferimento stazioni Sardegna (predisposta per assimilazione ARPAS / SIRA)",
+    "note": "Coordinate geografiche indicative dei punti di monitoraggio principali; i valori live vengono recuperati da Open-Meteo o dallo snapshot aggiornato via scripts/fetch_arpas.py",
+    "license": "Uso non commerciale"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-cagliari-elmas",
+        "name": "Cagliari / Elmas",
+        "provider": "ARPAS / Synop",
+        "microzone_id": "MZ01",
+        "elevation_m": 5,
+        "environment": "costa_laguna"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.054, 39.251] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-capo-carbonara",
+        "name": "Capo Carbonara (Villasimius)",
+        "provider": "ARPAS / Rete Marina",
+        "microzone_id": "MZ23",
+        "elevation_m": 118,
+        "environment": "promontorio"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.515, 39.104] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-teulada-capo-spartivento",
+        "name": "Chia / Capo Spartivento",
+        "provider": "ARPAS",
+        "microzone_id": "MZ02",
+        "elevation_m": 45,
+        "environment": "costa"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.843, 38.881] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-iglesias",
+        "name": "Iglesias",
+        "provider": "ARPAS",
+        "microzone_id": "MZ02",
+        "elevation_m": 190,
+        "environment": "collina_interna"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.537, 39.312] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-sanluri",
+        "name": "Sanluri (Medio Campidano)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ03",
+        "elevation_m": 135,
+        "environment": "pianura"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.900, 39.561] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-oristano",
+        "name": "Oristano / Santa Giusta",
+        "provider": "ARPAS",
+        "microzone_id": "MZ04",
+        "elevation_m": 12,
+        "environment": "pianura_costiera"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.592, 39.898] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-capo-frasca",
+        "name": "Capo Frasca (Arborea)",
+        "provider": "ARPAS / Synop",
+        "microzone_id": "MZ04",
+        "elevation_m": 92,
+        "environment": "promontorio"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.463, 39.754] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-bosa",
+        "name": "Bosa (Planargia)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ05",
+        "elevation_m": 24,
+        "environment": "valle_costiera"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.498, 40.299] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-macomer",
+        "name": "Macomer (Altopiano)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ06",
+        "elevation_m": 563,
+        "environment": "altopiano"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.774, 40.264] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-ozieri",
+        "name": "Ozieri (Logudoro)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ07",
+        "elevation_m": 390,
+        "environment": "collina_interna"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.002, 40.585] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-alghero-fertili",
+        "name": "Alghero / Fertilia",
+        "provider": "ARPAS / Synop",
+        "microzone_id": "MZ08",
+        "elevation_m": 27,
+        "environment": "costa"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.291, 40.632] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-capo-caccia",
+        "name": "Capo Caccia",
+        "provider": "ARPAS",
+        "microzone_id": "MZ08",
+        "elevation_m": 168,
+        "environment": "promontorio"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.163, 40.561] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-sassari",
+        "name": "Sassari (Monte Oro)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ09",
+        "elevation_m": 225,
+        "environment": "urbano_collina"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.559, 40.726] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-castelsardo",
+        "name": "Castelsardo / Valledoria",
+        "provider": "ARPAS",
+        "microzone_id": "MZ10",
+        "elevation_m": 65,
+        "environment": "costa"
+      },
+      "geometry": { "type": "Point", "coordinates": [8.714, 40.914] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-santa-teresa",
+        "name": "Santa Teresa Gallura (Bocche)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ11",
+        "elevation_m": 42,
+        "environment": "stretto_venturi"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.190, 41.242] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-tempio-limbara",
+        "name": "Tempio / Monte Limbara",
+        "provider": "ARPAS",
+        "microzone_id": "MZ12",
+        "elevation_m": 1320,
+        "environment": "montagna"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.174, 40.851] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-olbia",
+        "name": "Olbia / Costa Smeralda",
+        "provider": "ARPAS / Synop",
+        "microzone_id": "MZ13",
+        "elevation_m": 11,
+        "environment": "golfo"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.517, 40.898] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-siniscola",
+        "name": "Siniscola (Baronia)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ14",
+        "elevation_m": 42,
+        "environment": "piana_pedemontana"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.696, 40.574] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-nuoro",
+        "name": "Nuoro (Monte Ortobene)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ15",
+        "elevation_m": 554,
+        "environment": "montagna_collina"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.327, 40.321] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-fonni-gennargentu",
+        "name": "Fonni / Bruncu Spina (Gennargentu)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ16",
+        "elevation_m": 1560,
+        "environment": "alta_montagna"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.286, 40.021] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-tortoli-bellavista",
+        "name": "Tortolì / Capo Bellavista",
+        "provider": "ARPAS / Synop",
+        "microzone_id": "MZ17",
+        "elevation_m": 150,
+        "environment": "promontorio"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.714, 39.929] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-lanusei",
+        "name": "Lanusei (Ogliastra Interna)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ18",
+        "elevation_m": 595,
+        "environment": "versante_orientale"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.541, 39.878] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-sorgono",
+        "name": "Sorgono (Mandrolisai)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ19",
+        "elevation_m": 680,
+        "environment": "montagna_interna"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.103, 40.027] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-isili",
+        "name": "Isili (Sarcidano)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ20",
+        "elevation_m": 523,
+        "environment": "altopiano"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.109, 39.742] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "arpas-muravera",
+        "name": "Muravera (Sarrabus)",
+        "provider": "ARPAS",
+        "microzone_id": "MZ23",
+        "elevation_m": 18,
+        "environment": "piana_costiera"
+      },
+      "geometry": { "type": "Point", "coordinates": [9.574, 39.420] }
+    }
+  ]
+}

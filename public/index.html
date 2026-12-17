@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SardegnaMeteo Zero · Portale Meteorologico Sardegna (0 €/mese)</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>SardegnaMeteo Zero</h1>
+        <p class="subtitle">Mappa a livelli stile Windy · Triangolazione 14 giorni (0,00 €/mese)</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="btn-group">
+        <button id="btn-scope-sardegna" class="btn active">Sardegna</button>
+        <button id="btn-scope-europa" class="btn">Europa</button>
+      </div>
+      <select id="select-triangulation" class="select-input" aria-label="Modalità triangolazione modelli">
+        <option value="consensus">Triangolazione: Consenso (ECMWF+ICON+GFS)</option>
+        <option value="worst_case">Triangolazione: Worst-Case (Picchi Estremi)</option>
+        <option value="ecmwf">Modello: Solo ECMWF IFS</option>
+        <option value="icon">Modello: Solo ICON DWD</option>
+        <option value="gfs">Modello: Solo GFS NOAA</option>
+      </select>
+      <select id="select-basemap" class="select-input" aria-label="Mappa di base">
+        <option value="dark">Mappa Scura Meteo</option>
+        <option value="terrain">Rilievi &amp; Orografia</option>
+      </select>
+      <span id="data-status-badge" class="pill info">Inizializzazione...</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="map-stage">
+      <div id="map"></div>
+      <canvas id="heatmap-canvas"></canvas>
+      <canvas id="wind-canvas"></canvas>
+
+      <!-- Selettore verticale a livelli stile Windy -->
+      <nav id="windy-layer-dock" class="windy-dock" aria-label="Livelli grafici meteorologici"></nav>
+
+      <!-- Legenda colori dinamica -->
+      <div id="map-legend" class="map-legend"></div>
+
+      <aside class="layer-box" aria-label="Livelli mappa">
+        <h3>Overlay &amp; Punti</h3>
+        <label><input type="checkbox" id="chk-heatmap" checked /> Mappa grafica colori</label>
+        <label><input type="checkbox" id="chk-wind" checked /> Particelle vento (60 FPS)</label>
+        <label><input type="checkbox" id="chk-radar" /> Radar RainViewer (Overzoom)</label>
+        <label><input type="checkbox" id="chk-stations" checked /> Stazioni Sardegna</label>
+        <label><input type="checkbox" id="chk-beaches" checked /> Spiagge &amp; Riparabilità</label>
+        <label><input type="checkbox" id="chk-webcams" checked /> Webcam</label>
+        <label><input type="checkbox" id="chk-microzones" /> 25 Micro-zone</label>
+      </aside>
+
+      <div class="timeline-bar">
+        <button id="btn-play-time" class="btn-play" title="Avvia/Pausa Macchina del Tempo 14 Giorni">▶</button>
+        <div class="timeline-track">
+          <div class="timeline-meta">
+            <strong>Timeline 14 Giorni</strong>
+            <span id="time-label">—</span>
+            <span id="time-tag" class="badge">Adesso</span>
+          </div>
+          <input id="time-slider" type="range" min="0" max="0" value="0" />
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <nav class="tabs" aria-label="Sezioni analisi">
+        <button class="tab-btn active" data-tab="inspector">Punto &amp; 14g</button>
+        <button class="tab-btn" data-tab="bulletins">PRETEMP &amp; Zone</button>
+        <button class="tab-btn" data-tab="beaches">Spiagge</button>
+        <button class="tab-btn" data-tab="webcams">Webcam</button>
+      </nav>
+
+      <div id="tab-inspector" class="tab-content active"></div>
+      <div id="tab-bulletins" class="tab-content"></div>
+      <div id="tab-beaches" class="tab-content"></div>
+      <div id="tab-webcams" class="tab-content"></div>
+
+      <footer class="panel-footer">
+        Dati: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (Non-Commercial) ·
+        ARPAS · RainViewer · Windy Webcams
+      </footer>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

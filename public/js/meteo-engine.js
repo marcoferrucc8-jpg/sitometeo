@@ -1,0 +1,566 @@
+/**
+ * Motore Meteorologico Deterministico & Triangolazione Multi-Modello 14 Giorni (0 €).
+ * - Incrocia ECMWF IFS, ICON DWD e GFS NOAA (Consenso, Worst-Case o Singolo Modello)
+ * - Calcola Shear 10m-500hPa, Livelli Convettivi / Supercelle stile PRETEMP (0..3)
+ * - Calcola Indice Cicloni / Medicanes (MSLP + vento estremo + vorticità)
+ * - Calcola Indici Sardegna (Venturi Bocche, Stau/Föhn, Calima, Sentinella Idrologica)
+ * - Calcola Indice di Riparabilità Spiagge e 25 Bollettini micro-zona
+ */
+
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+
+const MODEL_META = [
+  { id: 'ecmwf_ifs025', short: 'ecmwf', name: 'ECMWF IFS', weight: 0.40 },
+  { id: 'icon_seamless', short: 'icon', name: 'ICON DWD', weight: 0.30 },
+  { id: 'gfs_seamless', short: 'gfs', name: 'GFS NOAA', weight: 0.30 }
+];
+
+export function windDirToUV(speedKmh, dirFromDeg) {
+  const rad = (dirFromDeg + 180) * DEG_TO_RAD;
+  return {
+    u: speedKmh * Math.sin(rad),
+    v: speedKmh * Math.cos(rad)
+  };
+}
+
+export function uvToSpeedDir(u, v) {
+  const speed = Math.hypot(u, v);
+  if (speed < 0.01) return { speed: 0, dir: 0 };
+  const toDeg = (Math.atan2(u, v) * RAD_TO_DEG + 360) % 360;
+  return { speed, dir: Math.round((toDeg + 180) % 360) };
+}
+
+export function degToCompass(deg) {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+  return dirs[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
+}
+
+export function angleDiffDeg(a, b) {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function readHourlyVar(h, baseKey, idx, modelId) {
+  if (modelId) {
+    const k = `${baseKey}_${modelId}`;
+    if (h[k] && h[k][idx] !== null && h[k][idx] !== undefined) return h[k][idx];
+  }
+  if (h[baseKey] && h[baseKey][idx] !== null && h[baseKey][idx] !== undefined) return h[baseKey][idx];
+  return null;
+}
+
+function aggregateTriangulatedValue(valuesWithWeights, mode, aggType = 'avg') {
+  const valid = valuesWithWeights.filter((x) => x.val !== null && x.val !== undefined && !Number.isNaN(x.val));
+  if (valid.length === 0) return null;
+
+  if (mode === 'worst_case') {
+    if (aggType === 'min') return Math.min(...valid.map((x) => x.val));
+    return Math.max(...valid.map((x) => x.val));
+  }
+
+  let sumW = 0;
+  let sumV = 0;
+  for (const item of valid) {
+    sumW += item.w;
+    sumV += item.val * item.w;
+  }
+  return sumW > 0 ? sumV / sumW : valid[0].val;
+}
+
+function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
+  if (!cell.hourly) {
+    const u = (cell.u ?? 0) * 3.6;
+    const v = (cell.v ?? 0) * 3.6;
+    const { speed, dir } = uvToSpeedDir(u, v);
+    return {
+      u, v,
+      windSpeedKmh: speed,
+      windDirDeg: dir,
+      windGustKmh: speed * 1.3,
+      tempC: cell.temp ?? 15,
+      mslpHpa: cell.mslp ?? 1015,
+      precipMm: cell.precip ?? 0,
+      cloudPct: (cell.precip ?? 0) > 0.2 ? 75 : 20,
+      cape: 0,
+      liftedIndex: 2,
+      shearMs: 4,
+      convectiveLevel: 0,
+      activeModels: 1
+    };
+  }
+
+  const h = cell.hourly;
+  const maxIdx = Math.max(0, (h.time?.length || 1) - 1);
+  const idx = Math.min(Math.max(0, timeIndex), maxIdx);
+
+  const selectedSingle = MODEL_META.find((m) => m.short === triangulationMode);
+  const modelsToUse = selectedSingle ? [selectedSingle] : MODEL_META;
+
+  const collect = (key, aggType = 'avg') => {
+    const items = modelsToUse.map((m) => ({
+      w: m.weight,
+      val: readHourlyVar(h, key, idx, m.id)
+    }));
+    const v = aggregateTriangulatedValue(items, triangulationMode, aggType);
+    if (v !== null) return v;
+    return readHourlyVar(h, key, idx, null);
+  };
+
+  // Vettori vento al suolo (10m) e in quota (500 hPa) per calcolare il Wind Shear profondo
+  let uSum = 0;
+  let vSum = 0;
+  let wSum = 0;
+  let u500Sum = 0;
+  let v500Sum = 0;
+  let w500Sum = 0;
+  let activeModels = 0;
+
+  for (const m of modelsToUse) {
+    const spd = readHourlyVar(h, 'wind_speed_10m', idx, m.id);
+    const dir = readHourlyVar(h, 'wind_direction_10m', idx, m.id);
+    if (spd !== null && dir !== null) {
+      const uv = windDirToUV(spd, dir);
+      if (triangulationMode === 'worst_case') {
+        if (spd >= Math.hypot(uSum, vSum)) {
+          uSum = uv.u;
+          vSum = uv.v;
+          wSum = 1;
+        }
+      } else {
+        uSum += uv.u * m.weight;
+        vSum += uv.v * m.weight;
+        wSum += m.weight;
+      }
+      activeModels++;
+    }
+
+    const spd5 = readHourlyVar(h, 'wind_speed_500hPa', idx, m.id);
+    const dir5 = readHourlyVar(h, 'wind_direction_500hPa', idx, m.id);
+    if (spd5 !== null && dir5 !== null) {
+      const uv5 = windDirToUV(spd5, dir5);
+      u500Sum += uv5.u * m.weight;
+      v500Sum += uv5.v * m.weight;
+      w500Sum += m.weight;
+    }
+  }
+
+  const u = wSum > 0 ? uSum / wSum : 0;
+  const v = wSum > 0 ? vSum / wSum : 0;
+  const u500 = w500Sum > 0 ? u500Sum / w500Sum : u;
+  const v500 = w500Sum > 0 ? v500Sum / w500Sum : v;
+
+  const { speed: windSpeedKmh, dir: windDirDeg } = uvToSpeedDir(u, v);
+  const shearMs = Math.hypot(u500 - u, v500 - v) / 3.6;
+
+  const tempC = collect('temperature_2m') ?? 15;
+  const mslpHpa = collect('pressure_msl', 'min') ?? 1015;
+  const precipMm = collect('precipitation', 'max') ?? 0;
+  const windGustKmh = Math.max(windSpeedKmh, collect('wind_gusts_10m', 'max') ?? windSpeedKmh);
+  const cloudPct = collect('cloud_cover') ?? 20;
+  const cape = collect('cape', 'max') ?? 0;
+  const liftedIndex = collect('lifted_index', 'min') ?? 3;
+
+  // Calcolo Livello Convettivo / Supercelle stile PRETEMP (0..3.2)
+  let convectiveLevel = 0;
+  if (cape >= 150 || liftedIndex <= -0.5) {
+    const capeFactor = Math.min(1.6, cape / 1400);
+    const shearFactor = Math.min(1.2, Math.max(0, (shearMs - 8) / 14));
+    const liFactor = liftedIndex < 0 ? Math.min(0.8, Math.abs(liftedIndex) / 7) : 0;
+    const triggerBonus = precipMm > 0.2 ? 0.35 : 0;
+    convectiveLevel = Math.min(3.2, capeFactor + shearFactor * 0.75 + liFactor + triggerBonus);
+    // Senza un minimo di CAPE o precipitazione, evitiamo falsi livelli > 1
+    if (cape < 400 && convectiveLevel > 1.1) convectiveLevel = 1.1;
+  }
+
+  return {
+    u, v,
+    windSpeedKmh,
+    windDirDeg,
+    windGustKmh,
+    tempC,
+    mslpHpa,
+    precipMm,
+    cloudPct,
+    cape,
+    liftedIndex,
+    shearMs,
+    convectiveLevel,
+    activeModels: Math.max(1, activeModels)
+  };
+}
+
+/**
+ * Interpolazione IDW della griglia multi-modello sul punto (lat, lon)
+ */
+export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMode = 'consensus') {
+  if (!grid || grid.length === 0) return null;
+
+  let weightSum = 0;
+  let uSum = 0;
+  let vSum = 0;
+  let tempSum = 0;
+  let mslpSum = 0;
+  let precipSum = 0;
+  let gustSum = 0;
+  let cloudSum = 0;
+  let capeSum = 0;
+  let liSum = 0;
+  let shearSum = 0;
+  let convSum = 0;
+  let validCount = 0;
+
+  for (const cell of grid) {
+    const d2 = Math.pow(cell.lat - lat, 2) + Math.pow(cell.lon - lon, 2);
+    const w = d2 < 1e-6 ? 1e6 : 1 / d2;
+    const c = extractCellAtTime(cell, timeIndex, triangulationMode);
+
+    weightSum += w;
+    uSum += w * c.u;
+    vSum += w * c.v;
+    tempSum += w * c.tempC;
+    mslpSum += w * c.mslpHpa;
+    precipSum += w * c.precipMm;
+    gustSum += w * c.windGustKmh;
+    cloudSum += w * c.cloudPct;
+    capeSum += w * c.cape;
+    liSum += w * c.liftedIndex;
+    shearSum += w * c.shearMs;
+    convSum += w * c.convectiveLevel;
+    validCount++;
+  }
+
+  if (validCount === 0 || weightSum === 0) return null;
+  const uAvg = uSum / weightSum;
+  const vAvg = vSum / weightSum;
+  const { speed, dir } = uvToSpeedDir(uAvg, vAvg);
+
+  return {
+    u: uAvg,
+    v: vAvg,
+    windSpeedKmh: Number(speed.toFixed(1)),
+    windDirDeg: dir,
+    windCompass: degToCompass(dir),
+    windGustKmh: Number((gustSum / weightSum).toFixed(1)),
+    tempC: Number((tempSum / weightSum).toFixed(1)),
+    mslpHpa: Number((mslpSum / weightSum).toFixed(1)),
+    precipMm: Number((precipSum / weightSum).toFixed(2)),
+    cloudPct: Math.round(cloudSum / weightSum),
+    cape: Math.round(capeSum / weightSum),
+    liftedIndex: Number((liSum / weightSum).toFixed(1)),
+    shearMs: Number((shearSum / weightSum).toFixed(1)),
+    convectiveLevel: Number((convSum / weightSum).toFixed(2))
+  };
+}
+
+export function sampleMarineAtPoint(marineGrid, lat, lon, timeIndex = 0) {
+  if (!marineGrid || marineGrid.length === 0) return null;
+  let nearest = null;
+  let bestD2 = Infinity;
+
+  for (const pt of marineGrid) {
+    const d2 = Math.pow(pt.lat - lat, 2) + Math.pow(pt.lon - lon, 2);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      nearest = pt;
+    }
+  }
+  if (!nearest) return null;
+
+  if (nearest.hourly) {
+    const h = nearest.hourly;
+    const idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
+    return {
+      waveHeightM: Number((h.wave_height?.[idx] ?? 0).toFixed(2)),
+      waveDirDeg: Math.round(h.wave_direction?.[idx] ?? 0),
+      wavePeriodS: Number((h.wave_period?.[idx] ?? 0).toFixed(1))
+    };
+  }
+  return {
+    waveHeightM: nearest.wave_h ?? 0.5,
+    waveDirDeg: nearest.wave_dir ?? 300,
+    wavePeriodS: nearest.wave_per ?? 5.0
+  };
+}
+
+export function computeBeachShelterIndex(beachProps, weather, marine) {
+  const exposure = Number(beachProps.exposure_deg ?? 180);
+  const arcHalf = Number(beachProps.shelter_arc_deg ?? 90) / 2;
+
+  const windDir = weather?.windDirDeg ?? 315;
+  const windSpeed = weather?.windSpeedKmh ?? 12;
+  const waveHeight = marine?.waveHeightM ?? 0.5;
+  const waveDir = marine?.waveDirDeg ?? windDir;
+
+  const windDiff = angleDiffDeg(windDir, exposure);
+  const waveDiff = angleDiffDeg(waveDir, exposure);
+
+  const windExposureFactor = windDiff <= arcHalf
+    ? 1.0
+    : windDiff <= 115
+      ? 1.0 - ((windDiff - arcHalf) / (115 - arcHalf)) * 0.75
+      : 0.15;
+
+  const waveExposureFactor = waveDiff <= arcHalf
+    ? 1.0
+    : waveDiff <= 125
+      ? 1.0 - ((waveDiff - arcHalf) / (125 - arcHalf)) * 0.85
+      : 0.10;
+
+  const windPenalty = Math.min(55, (windSpeed / 45) * 55 * windExposureFactor);
+  const wavePenalty = Math.min(45, (waveHeight / 2.5) * 45 * waveExposureFactor);
+  const score = Math.max(0, Math.min(100, Math.round(100 - windPenalty - wavePenalty)));
+
+  let status = 'Ridossata';
+  let badgeClass = 'good';
+  if (score < 35) {
+    status = 'Esposta / Mare formato';
+    badgeClass = 'danger';
+  } else if (score < 60) {
+    status = 'Parzialmente esposta';
+    badgeClass = 'warn';
+  } else if (score >= 82) {
+    status = 'Molto ridossata';
+    badgeClass = 'good';
+  }
+
+  return {
+    score,
+    status,
+    badgeClass,
+    windDiffDeg: Math.round(windDiff),
+    waveDiffDeg: Math.round(waveDiff),
+    isOffshoreWind: windDiff > 105
+  };
+}
+
+/**
+ * Indici mesoscala Sardegna + Rischio Convettivo PRETEMP & Trend Settimana 2 (giorni 8-14)
+ */
+export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 'consensus') {
+  const nw = sampleGridAtPoint(grid, 40.63, 8.29, timeIndex, triangulationMode);
+  const bocche = sampleGridAtPoint(grid, 41.24, 9.19, timeIndex, triangulationMode);
+  const ne = sampleGridAtPoint(grid, 40.90, 9.52, timeIndex, triangulationMode);
+  const central = sampleGridAtPoint(grid, 40.02, 9.29, timeIndex, triangulationMode);
+  const south = sampleGridAtPoint(grid, 39.25, 9.05, timeIndex, triangulationMode);
+
+  const boccheSpeed = bocche?.windSpeedKmh ?? 0;
+  const nwSpeed = nw?.windSpeedKmh ?? 1;
+  const venturiRatio = Number((boccheSpeed / Math.max(5, nwSpeed)).toFixed(2));
+  const venturiActive = boccheSpeed >= 30 && (bocche?.windDirDeg >= 240 || bocche?.windDirDeg <= 100);
+
+  let stauFoehnLabel = 'Assente / Flusso debole';
+  let stauFoehnLevel = 'ok';
+  if (nw && ne && south) {
+    const isWesterly = nw.windDirDeg >= 250 && nw.windDirDeg <= 345 && nw.windSpeedKmh >= 20;
+    const isEasterly = ne.windDirDeg >= 55 && ne.windDirDeg <= 155 && ne.windSpeedKmh >= 20;
+    if (isWesterly) {
+      const tempDelta = Number((south.tempC - nw.tempC).toFixed(1));
+      stauFoehnLabel = tempDelta >= 2.0
+        ? `Maestrale: Stau ad Ovest, Föhn caldo (+${tempDelta}°C) su Campidano/SE`
+        : 'Flusso da NO: Stau moderato sui rilievi occidentali';
+      stauFoehnLevel = tempDelta >= 3.0 ? 'warn' : 'info';
+    } else if (isEasterly) {
+      stauFoehnLabel = 'Scirocco/Levante: Stau orografico su Ogliastra e Sarrabus';
+      stauFoehnLevel = (ne.precipMm > 0.5 || central?.precipMm > 0.5) ? 'warn' : 'info';
+    }
+  }
+
+  let calimaLevel = 'Basso';
+  let calimaTone = 'ok';
+  if (south && south.windDirDeg >= 130 && south.windDirDeg <= 220 && south.tempC >= 20 && south.mslpHpa >= 1012) {
+    calimaLevel = south.windSpeedKmh >= 22 ? 'Elevato (richiamo sahariano)' : 'Moderato (flusso da Sud)';
+    calimaTone = south.windSpeedKmh >= 22 ? 'warn' : 'info';
+  }
+
+  let maxConv = 0;
+  let maxCape = 0;
+  let maxShear = 0;
+  let minMslp = 1040;
+  let maxGust = 0;
+  let maxPrecip = 0;
+
+  if (grid && grid.length > 0) {
+    for (const cell of grid) {
+      const c = extractCellAtTime(cell, timeIndex, triangulationMode);
+      if (c.convectiveLevel > maxConv) maxConv = c.convectiveLevel;
+      if (c.cape > maxCape) maxCape = c.cape;
+      if (c.shearMs > maxShear) maxShear = c.shearMs;
+      if (c.mslpHpa < minMslp) minMslp = c.mslpHpa;
+      if (c.windGustKmh > maxGust) maxGust = c.windGustKmh;
+      if (c.precipMm > maxPrecip) maxPrecip = c.precipMm;
+    }
+  }
+
+  let pretempLevel = 0;
+  let pretempLabel = 'Livello 0 · Bassa convezione';
+  let pretempTone = 'good';
+  if (maxConv >= 2.5) {
+    pretempLevel = 3;
+    pretempLabel = `Livello 3 · Rischio Supercelle / Estremo (CAPE ${Math.round(maxCape)}, Shear ${Math.round(maxShear)} m/s)`;
+    pretempTone = 'danger';
+  } else if (maxConv >= 1.6) {
+    pretempLevel = 2;
+    pretempLabel = `Livello 2 · Temporali forti / Grandine-Downburst (CAPE ${Math.round(maxCape)})`;
+    pretempTone = 'danger';
+  } else if (maxConv >= 0.8) {
+    pretempLevel = 1;
+    pretempLabel = `Livello 1 · Temporali isolati (CAPE ${Math.round(maxCape)})`;
+    pretempTone = 'warn';
+  }
+
+  let cycloneLabel = `Pressione min ${minMslp.toFixed(0)} hPa · Raffiche max ${Math.round(maxGust)} km/h`;
+  let cycloneTone = 'good';
+  if (minMslp <= 992 && maxGust >= 85) {
+    cycloneLabel = `Allerta Ciclone/Medicane (${minMslp.toFixed(0)} hPa, raffiche ${Math.round(maxGust)} km/h)`;
+    cycloneTone = 'danger';
+  } else if (minMslp <= 1002 || maxGust >= 65) {
+    cycloneLabel = `Vortice depressionario attivo (${minMslp.toFixed(0)} hPa, ${Math.round(maxGust)} km/h)`;
+    cycloneTone = 'warn';
+  }
+
+  // Scansione Settimana 2 (seconda metà della serie temporale fino a +14 giorni)
+  let week2Summary = 'Nessuna anomalia severa rilevata nella seconda settimana.';
+  let week2Tone = 'good';
+  if (grid && grid.length > 0 && grid[0].hourly?.time?.length > 10) {
+    const times = grid[0].hourly.time;
+    const mid = Math.floor(times.length * 0.55);
+    let w2MaxGust = 0;
+    let w2MaxRain = 0;
+    let w2MinMslp = 1040;
+    let w2MaxConv = 0;
+    let w2PeakTime = '';
+
+    for (let t = mid; t < times.length; t++) {
+      for (let g = 0; g < grid.length; g += 2) {
+        const c = extractCellAtTime(grid[g], t, 'worst_case');
+        if (c.precipMm > w2MaxRain) { w2MaxRain = c.precipMm; w2PeakTime = times[t]; }
+        if (c.windGustKmh > w2MaxGust) w2MaxGust = c.windGustKmh;
+        if (c.mslpHpa < w2MinMslp) w2MinMslp = c.mslpHpa;
+        if (c.convectiveLevel > w2MaxConv) w2MaxConv = c.convectiveLevel;
+      }
+    }
+
+    if (w2MaxRain >= 6 || w2MaxConv >= 1.6 || w2MinMslp <= 998 || w2MaxGust >= 75) {
+      week2Summary = `Segnale severo tra 7–14g (${w2PeakTime.slice(0, 10)}): picchi fino a ${w2MaxRain.toFixed(1)} mm/h, raffiche ${Math.round(w2MaxGust)} km/h, min ${Math.round(w2MinMslp)} hPa.`;
+      week2Tone = 'warn';
+    }
+  }
+
+  let hydroStatus = `Stabile (${maxPrecip.toFixed(1)} mm/h)`;
+  let hydroTone = 'good';
+  if (maxPrecip >= 20) {
+    hydroStatus = `Nubifragio / Critico (${maxPrecip.toFixed(1)} mm/h)`;
+    hydroTone = 'danger';
+  } else if (maxPrecip >= 5) {
+    hydroStatus = `Piogge intense (${maxPrecip.toFixed(1)} mm/h)`;
+    hydroTone = 'warn';
+  }
+
+  return {
+    venturi: {
+      speedKmh: boccheSpeed,
+      ratio: venturiRatio,
+      active: venturiActive,
+      label: venturiActive ? `Accelerazione attiva (${boccheSpeed} km/h, ×${venturiRatio})` : `Regolare (${boccheSpeed} km/h)`
+    },
+    stauFoehn: { label: stauFoehnLabel, level: stauFoehnLevel },
+    calima: { label: calimaLevel, tone: calimaTone },
+    hydro: { status: hydroStatus, tone: hydroTone },
+    pretemp: { level: pretempLevel, label: pretempLabel, tone: pretempTone },
+    cyclone: { label: cycloneLabel, tone: cycloneTone },
+    week2: { summary: week2Summary, tone: week2Tone }
+  };
+}
+
+/**
+ * Analisi multi-modello su un punto singolo per tabella e meteogramma 14 giorni
+ */
+export function analyzeMultiModelSpread(rawApiData, timeIndex = 0) {
+  if (!rawApiData || !rawApiData.hourly) return null;
+  const h = rawApiData.hourly;
+  const times = h.time || [];
+  if (times.length === 0) return null;
+
+  const idx = Math.min(Math.max(0, timeIndex), times.length - 1);
+
+  const rows = MODEL_META.map((m) => ({
+    name: m.name,
+    short: m.short,
+    temp: h[`temperature_2m_${m.id}`]?.[idx] ?? null,
+    wind: h[`wind_speed_10m_${m.id}`]?.[idx] ?? null,
+    gust: h[`wind_gusts_10m_${m.id}`]?.[idx] ?? null,
+    precip: h[`precipitation_${m.id}`]?.[idx] ?? null,
+    cape: h[`cape_${m.id}`]?.[idx] ?? null,
+    mslp: h[`pressure_msl_${m.id}`]?.[idx] ?? null
+  })).filter((r) => r.temp !== null || r.wind !== null);
+
+  if (rows.length === 0) return null;
+
+  const temps = rows.map((r) => r.temp).filter((v) => v !== null);
+  const winds = rows.map((r) => r.wind).filter((v) => v !== null);
+  const tempSpread = temps.length > 1 ? Number((Math.max(...temps) - Math.min(...temps)).toFixed(1)) : 0;
+  const windSpread = winds.length > 1 ? Number((Math.max(...winds) - Math.min(...winds)).toFixed(1)) : 0;
+
+  let confidence = 'Alta';
+  if (tempSpread > 3.0 || windSpread > 15 || rows.length < 2) confidence = 'Bassa';
+  else if (tempSpread > 1.5 || windSpread > 8) confidence = 'Media';
+
+  return {
+    timestamp: times[idx],
+    rows,
+    tempSpread,
+    windSpread,
+    confidence
+  };
+}
+
+export function generateMicrozoneBulletins(microzonesGeoJson, grid, timeIndex = 0, triangulationMode = 'consensus') {
+  if (!microzonesGeoJson?.features) return [];
+
+  return microzonesGeoJson.features.map((feat) => {
+    const p = feat.properties;
+    const [lon, lat] = feat.geometry.coordinates;
+    const sample = sampleGridAtPoint(grid, lat, lon, timeIndex, triangulationMode);
+
+    if (!sample) {
+      return { id: p.id, name: p.name, sector: p.sector, summary: 'Dati in attesa di aggiornamento.', badge: 'N/D' };
+    }
+
+    let localNote = 'Condizioni regolari sul settore.';
+    const isStau = sample.windCompass.includes(p.stau_wind) && sample.windSpeedKmh >= 18;
+    const isFoehn = sample.windCompass.includes(p.foehn_wind) && sample.windSpeedKmh >= 20;
+
+    if (sample.convectiveLevel >= 1.6) {
+      localNote = `Rischio temporali forti/supercelle (CAPE ${sample.cape}, Shear ${sample.shearMs} m/s).`;
+    } else if (p.orography === 'stretto_venturi' && sample.windSpeedKmh >= 22) {
+      localNote = 'Effetto Venturi sulle Bocche: raffiche accentuate.';
+    } else if (isStau) {
+      localNote = `Vento da ${sample.windCompass} in sollevamento orografico (Stau).`;
+    } else if (isFoehn) {
+      localNote = `Caduta sottovento (Föhn da ${sample.windCompass}): aria più secca e mite.`;
+    } else if (sample.precipMm >= 1.0) {
+      localNote = 'Precipitazioni in atto sul settore.';
+    }
+
+    let sky = 'Sereno o poco nuvoloso';
+    if (sample.convectiveLevel >= 1.2 && sample.precipMm >= 0.5) sky = 'Temporali / Rovesci';
+    else if (sample.precipMm >= 2.0) sky = 'Piogge / Rovesci';
+    else if (sample.precipMm >= 0.2) sky = 'Pioviggine';
+    else if (sample.cloudPct >= 75) sky = 'Molto nuvoloso';
+    else if (sample.cloudPct >= 40) sky = 'Nuvolosità variabile';
+
+    return {
+      id: p.id,
+      name: p.name,
+      sector: p.sector,
+      lat,
+      lon,
+      tempC: sample.tempC,
+      windSpeedKmh: sample.windSpeedKmh,
+      windCompass: sample.windCompass,
+      precipMm: sample.precipMm,
+      sky,
+      summary: `${sky}. ${sample.tempC}°C, ${sample.windCompass} ${sample.windSpeedKmh} km/h. ${localNote}`
+    };
+  });
+}

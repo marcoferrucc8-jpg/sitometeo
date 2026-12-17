@@ -1,0 +1,246 @@
+import { renderMultiModelMeteogram } from './charts.js';
+
+/**
+ * Rendering pannelli laterali, legenda grafica Windy-style,
+ * meteogramma 14 giorni e quadro convettivo stile PRETEMP.
+ */
+
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function renderLegend(container, layerConfig) {
+  if (!container || !layerConfig) return;
+  const stopsHtml = layerConfig.legend
+    .map(([lbl, hex]) => `<div class="legend-stop"><span class="swatch" style="background:${hex}"></span><span>${esc(lbl)}</span></div>`)
+    .join('');
+
+  container.innerHTML = `
+    <div class="legend-title">
+      <strong>${esc(layerConfig.label)}</strong>
+      <span class="muted small">${esc(layerConfig.unit)}</span>
+    </div>
+    <div class="legend-stops">${stopsHtml}</div>
+  `;
+}
+
+export function renderPointInspector(container, info) {
+  if (!info) {
+    container.innerHTML = '<p class="muted">Clicca un punto qualsiasi sulla mappa, una stazione o una spiaggia per vedere dati triangolati, indice convettivo PRETEMP e meteogramma a 14 giorni.</p>';
+    return;
+  }
+
+  const { title, subtitle, lat, lon, weather, marine, shelter, multiModel, rawMultiModel, extraHtml } = info;
+  const rowsHtml = multiModel?.rows?.length
+    ? `
+      <div class="card">
+        <div class="card-head">
+          <strong>Triangolazione Modelli</strong>
+          <span class="pill ${multiModel.confidence === 'Alta' ? 'good' : multiModel.confidence === 'Media' ? 'warn' : 'danger'}">
+            Accordo: ${esc(multiModel.confidence)}
+          </span>
+        </div>
+        <table class="mini-table">
+          <thead>
+            <tr><th>Modello</th><th>Temp</th><th>Vento</th><th>Pioggia</th><th>CAPE</th></tr>
+          </thead>
+          <tbody>
+            ${multiModel.rows.map((r) => `
+              <tr>
+                <td>${esc(r.name)}</td>
+                <td>${r.temp != null ? `${r.temp}°` : '—'}</td>
+                <td>${r.wind != null ? `${r.wind}` : '—'}</td>
+                <td>${r.precip != null ? `${r.precip}` : '—'}</td>
+                <td>${r.cape != null ? `${Math.round(r.cape)}` : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <p class="muted small">Spread: ΔT ${multiModel.tempSpread}°C · ΔVento ${multiModel.windSpread} km/h</p>
+      </div>
+    `
+    : '<p class="muted small">Caricamento confronto multi-modello 14 giorni...</p>';
+
+  const meteogramHtml = rawMultiModel
+    ? `
+      <div class="card">
+        <div class="card-head">
+          <strong>Meteogramma 14 Giorni (ECMWF / ICON / GFS)</strong>
+        </div>
+        <canvas id="point-meteogram-canvas" style="width:100%;height:165px;border-radius:8px;"></canvas>
+      </div>
+    `
+    : '';
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>${esc(title)}</h3>
+          <p class="muted small">${esc(subtitle)} (${lat.toFixed(3)}, ${lon.toFixed(3)})</p>
+        </div>
+      </div>
+      ${weather ? `
+        <div class="kpi-grid">
+          <div class="kpi"><span>Temperatura</span><strong>${weather.tempC}°C</strong></div>
+          <div class="kpi"><span>Vento</span><strong>${weather.windCompass} ${weather.windSpeedKmh} km/h</strong></div>
+          <div class="kpi"><span>Raffiche</span><strong>${weather.windGustKmh} km/h</strong></div>
+          <div class="kpi"><span>Pressione</span><strong>${weather.mslpHpa} hPa</strong></div>
+          <div class="kpi"><span>Pioggia</span><strong>${weather.precipMm} mm/h</strong></div>
+          <div class="kpi"><span>CAPE / Shear</span><strong>${weather.cape ?? 0} / ${weather.shearMs ?? 0} m/s</strong></div>
+        </div>
+      ` : ''}
+      ${marine ? `
+        <div class="marine-box">
+          <strong>Mare &amp; Onde:</strong> ${marine.waveHeightM} m · Periodo ${marine.wavePeriodS} s · Dir ${marine.waveDirDeg}°
+        </div>
+      ` : ''}
+      ${shelter ? `
+        <div class="shelter-box">
+          <span class="pill ${esc(shelter.badgeClass)}">Indice Riparabilità: ${shelter.score}/100 (${esc(shelter.status)})</span>
+          <p class="muted small">${shelter.isOffshoreWind ? 'Vento da terra (offshore): mare più ordinato sottocosta.' : 'Vento orientato verso il settore della spiaggia.'}</p>
+        </div>
+      ` : ''}
+      ${extraHtml || ''}
+    </div>
+    ${meteogramHtml}
+    ${rowsHtml}
+  `;
+
+  if (rawMultiModel) {
+    const canvas = container.querySelector('#point-meteogram-canvas');
+    renderMultiModelMeteogram(canvas, rawMultiModel);
+  }
+}
+
+export function renderIndicesAndBulletins(container, indices, bulletins, onSelectMicrozone) {
+  const idxHtml = indices ? `
+    <div class="card">
+      <h4>Analisi Stile PRETEMP &amp; Sinottica</h4>
+      <ul class="index-list">
+        <li>
+          <span>Rischio Temporali / Supercelle</span>
+          <span class="pill ${esc(indices.pretemp.tone)}">${esc(indices.pretemp.label)}</span>
+        </li>
+        <li>
+          <span>Cicloni / Medicanes / Minimi Barici</span>
+          <span class="pill ${esc(indices.cyclone.tone)}">${esc(indices.cyclone.label)}</span>
+        </li>
+        <li>
+          <span>Tendenza Settimana 2 (7–14 giorni)</span>
+          <span class="pill ${esc(indices.week2.tone)}">${esc(indices.week2.summary)}</span>
+        </li>
+        <li>
+          <span>Bocche di Bonifacio (Venturi)</span>
+          <span class="pill ${indices.venturi.active ? 'warn' : 'good'}">${esc(indices.venturi.label)}</span>
+        </li>
+        <li>
+          <span>Stau &amp; Föhn Orografico</span>
+          <span class="pill ${indices.stauFoehn.level === 'warn' ? 'warn' : 'info'}">${esc(indices.stauFoehn.label)}</span>
+        </li>
+        <li>
+          <span>Rischio Calima / Idrologia</span>
+          <span class="pill ${esc(indices.hydro.tone === 'ok' ? 'good' : indices.hydro.tone)}">${esc(indices.calima.label)} · ${esc(indices.hydro.status)}</span>
+        </li>
+      </ul>
+    </div>
+  ` : '';
+
+  const listHtml = `
+    <div class="card">
+      <div class="card-head">
+        <h4>25 Micro-zone Sardegna</h4>
+        <input id="mz-filter" class="search-input" type="search" placeholder="Filtra zona..." />
+      </div>
+      <div id="mz-list" class="scroll-list">
+        ${bulletins.map((b) => `
+          <button class="list-item" data-lat="${b.lat}" data-lon="${b.lon}" data-name="${esc(b.name)}">
+            <div class="list-item-top">
+              <strong>${esc(b.id)} · ${esc(b.name)}</strong>
+              <span class="badge">${b.tempC != null ? `${b.tempC}°C` : '—'}</span>
+            </div>
+            <p class="muted small">${esc(b.summary)}</p>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  container.innerHTML = idxHtml + listHtml;
+
+  const filterEl = container.querySelector('#mz-filter');
+  const items = Array.from(container.querySelectorAll('.list-item'));
+  filterEl?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const el of items) {
+      el.style.display = el.textContent.toLowerCase().includes(q) ? 'block' : 'none';
+    }
+  });
+  for (const el of items) {
+    el.addEventListener('click', () => {
+      onSelectMicrozone?.(Number(el.dataset.lon), Number(el.dataset.lat), el.dataset.name);
+    });
+  }
+}
+
+export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
+  const sorted = [...scoredBeaches].sort((a, b) => b.shelter.score - a.shelter.score);
+  container.innerHTML = `
+    <div class="card">
+      <h4>Spiagge più ridossate nell'ora selezionata</h4>
+      <p class="muted small">Calcolo geometrico deterministico basato su esposizione costiera, vento e moto ondoso.</p>
+      <div class="scroll-list">
+        ${sorted.map((item) => `
+          <button class="list-item" data-id="${esc(item.id)}">
+            <div class="list-item-top">
+              <strong>${esc(item.name)}</strong>
+              <span class="pill ${esc(item.shelter.badgeClass)}">${item.shelter.score}/100</span>
+            </div>
+            <p class="muted small">${esc(item.area)} · ${esc(item.shelter.status)} · Vento ${esc(item.weather?.windCompass || '—')} ${item.weather?.windSpeedKmh ?? '—'} km/h · Onda ${item.marine?.waveHeightM ?? '—'} m</p>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  for (const btn of container.querySelectorAll('.list-item')) {
+    btn.addEventListener('click', () => {
+      const found = sorted.find((b) => b.id === btn.dataset.id);
+      if (found) onSelectBeach?.(found);
+    });
+  }
+}
+
+export function renderWebcamsList(container, webcams, onSelectWebcam) {
+  container.innerHTML = `
+    <div class="card">
+      <h4>Webcam Sardegna (Link diretti gratuiti)</h4>
+      <p class="muted small">Nessun salvataggio massivo di immagini: collegamento diretto alle fonti ufficiali.</p>
+      <div class="scroll-list">
+        ${webcams.map((cam) => `
+          <div class="cam-item">
+            <div class="list-item-top">
+              <strong>${esc(cam.name)}</strong>
+              <span class="badge">${esc(cam.area)}</span>
+            </div>
+            <p class="muted small">${esc(cam.provider)} · Categoria: ${esc(cam.category)}</p>
+            <div class="cam-actions">
+              <button class="btn-mini" data-lon="${cam.lon}" data-lat="${cam.lat}">Centra mappa</button>
+              <a class="btn-mini link" href="${esc(cam.source_url)}" target="_blank" rel="noopener noreferrer">Apri fonte live ↗</a>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  for (const btn of container.querySelectorAll('button[data-lon]')) {
+    btn.addEventListener('click', () => {
+      onSelectWebcam?.(Number(btn.dataset.lon), Number(btn.dataset.lat));
+    });
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "FeatureCollection",
+  "name": "beaches_sardegna",
+  "metadata": {
+    "description": "Catalogo spiagge e cale della Sardegna con azimuth di esposizione al mare aperto (gradi da Nord) e apertura angolare per calcolo indice di riparabilità",
+    "note": "exposure_deg = direzione DA CUI proviene vento/onda che colpisce direttamente la spiaggia"
+  },
+  "features": [
+    { "type": "Feature", "properties": { "id": "beach-la-pelosa", "name": "La Pelosa (Stintino)", "area": "Nord-Ovest", "exposure_deg": 45, "shelter_arc_deg": 95, "seabed": "sabbia_bassa" }, "geometry": { "type": "Point", "coordinates": [8.208, 40.966] } },
+    { "type": "Feature", "properties": { "id": "beach-rena-bianca", "name": "Rena Bianca (Santa Teresa)", "area": "Nord", "exposure_deg": 355, "shelter_arc_deg": 85, "seabed": "sabbia_granito" }, "geometry": { "type": "Point", "coordinates": [9.186, 41.246] } },
+    { "type": "Feature", "properties": { "id": "beach-cala-corsara", "name": "Cala Corsara (Spargi)", "area": "Arcipelago Maddalena", "exposure_deg": 185, "shelter_arc_deg": 90, "seabed": "sabbia_baia" }, "geometry": { "type": "Point", "coordinates": [9.342, 41.230] } },
+    { "type": "Feature", "properties": { "id": "beach-cala-brandinchi", "name": "Cala Brandinchi (San Teodoro)", "area": "Nord-Est", "exposure_deg": 100, "shelter_arc_deg": 100, "seabed": "sabbia_bassa" }, "geometry": { "type": "Point", "coordinates": [9.687, 40.835] } },
+    { "type": "Feature", "properties": { "id": "beach-berchida", "name": "Berchida (Siniscola)", "area": "Est", "exposure_deg": 105, "shelter_arc_deg": 120, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [9.811, 40.483] } },
+    { "type": "Feature", "properties": { "id": "beach-cala-luna", "name": "Cala Luna (Dorgali / Baunei)", "area": "Golfo di Orosei", "exposure_deg": 95, "shelter_arc_deg": 80, "seabed": "sabbia_falesie" }, "geometry": { "type": "Point", "coordinates": [9.627, 40.224] } },
+    { "type": "Feature", "properties": { "id": "beach-cala-goloritze", "name": "Cala Goloritzé (Baunei)", "area": "Golfo di Orosei", "exposure_deg": 75, "shelter_arc_deg": 70, "seabed": "ciottoli_falesie" }, "geometry": { "type": "Point", "coordinates": [9.689, 40.108] } },
+    { "type": "Feature", "properties": { "id": "beach-cea", "name": "Spiaggia di Cea (Tortolì)", "area": "Ogliastra", "exposure_deg": 110, "shelter_arc_deg": 110, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [9.682, 39.883] } },
+    { "type": "Feature", "properties": { "id": "beach-costa-rei", "name": "Costa Rei (Muravera)", "area": "Sud-Est", "exposure_deg": 100, "shelter_arc_deg": 115, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [9.575, 39.247] } },
+    { "type": "Feature", "properties": { "id": "beach-porto-giunco", "name": "Porto Giunco (Villasimius)", "area": "Sud-Est", "exposure_deg": 115, "shelter_arc_deg": 100, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [9.520, 39.115] } },
+    { "type": "Feature", "properties": { "id": "beach-mari-pintau", "name": "Mari Pintau (Quartu S.E.)", "area": "Golfo di Cagliari", "exposure_deg": 205, "shelter_arc_deg": 85, "seabed": "ciottoli_sabbia" }, "geometry": { "type": "Point", "coordinates": [9.373, 39.177] } },
+    { "type": "Feature", "properties": { "id": "beach-poetto", "name": "Poetto (Cagliari)", "area": "Sud", "exposure_deg": 145, "shelter_arc_deg": 110, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [9.164, 39.202] } },
+    { "type": "Feature", "properties": { "id": "beach-su-giudeu", "name": "Su Giudeu (Chia)", "area": "Sud", "exposure_deg": 140, "shelter_arc_deg": 105, "seabed": "sabbia_dune" }, "geometry": { "type": "Point", "coordinates": [8.870, 38.887] } },
+    { "type": "Feature", "properties": { "id": "beach-tuerredda", "name": "Tuerredda (Teulada)", "area": "Sud", "exposure_deg": 175, "shelter_arc_deg": 80, "seabed": "sabbia_baia" }, "geometry": { "type": "Point", "coordinates": [8.814, 38.896] } },
+    { "type": "Feature", "properties": { "id": "beach-porto-pino", "name": "Porto Pino (Sant'Anna Arresi)", "area": "Sud-Ovest", "exposure_deg": 225, "shelter_arc_deg": 110, "seabed": "sabbia_dune" }, "geometry": { "type": "Point", "coordinates": [8.600, 38.960] } },
+    { "type": "Feature", "properties": { "id": "beach-masua", "name": "Masua / Pan di Zucchero", "area": "Sulcis-Iglesiente", "exposure_deg": 265, "shelter_arc_deg": 100, "seabed": "sabbia_scogliera" }, "geometry": { "type": "Point", "coordinates": [8.419, 39.332] } },
+    { "type": "Feature", "properties": { "id": "beach-piscinas", "name": "Piscinas (Arbus)", "area": "Costa Verde", "exposure_deg": 290, "shelter_arc_deg": 130, "seabed": "sabbia_aperta" }, "geometry": { "type": "Point", "coordinates": [8.450, 39.541] } },
+    { "type": "Feature", "properties": { "id": "beach-is-arutas", "name": "Is Arutas (Cabras / Sinis)", "area": "Ovest", "exposure_deg": 285, "shelter_arc_deg": 130, "seabed": "quarzo" }, "geometry": { "type": "Point", "coordinates": [8.402, 39.954] } },
+    { "type": "Feature", "properties": { "id": "beach-bosa-marina", "name": "Bosa Marina", "area": "Centro-Ovest", "exposure_deg": 260, "shelter_arc_deg": 95, "seabed": "sabbia" }, "geometry": { "type": "Point", "coordinates": [8.477, 40.289] } },
+    { "type": "Feature", "properties": { "id": "beach-lazzaretto", "name": "Il Lazzaretto (Alghero)", "area": "Nord-Ovest", "exposure_deg": 180, "shelter_arc_deg": 75, "seabed": "sabbia_baia" }, "geometry": { "type": "Point", "coordinates": [8.252, 40.581] } }
+  ]
+}
