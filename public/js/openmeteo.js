@@ -2,8 +2,7 @@ import { CONFIG } from './config.js';
 
 /**
  * Client Open-Meteo & RainViewer a costo zero per triangolazione multi-modello
- * fino a 14 giorni (ECMWF IFS + ICON DWD + GFS NOAA), con cache statica CI,
- * localStorage e protezione automatica rate-limit.
+ * fino a 14 giorni, griglia marina estesa Sardegna/Europa e protezione rate-limit.
  */
 
 const memoryCache = new Map();
@@ -91,13 +90,9 @@ async function fetchJsonSafe(url, cacheKey, ttlMinutes = CONFIG.cache.ttlMinutes
   }
 }
 
-/**
- * Griglia bilanciata per triangolazione multi-modello a 14 giorni
- */
 export function buildGridPoints(scope = 'sardegna') {
   const points = [];
   if (scope === 'europa') {
-    // Copertura Europa, Atlantico orientale e Mediterraneo (5 x 6 = 30 punti)
     for (let lat = 35; lat <= 55; lat += 5) {
       for (let lon = -8; lon <= 22; lon += 6) {
         points.push({ lat: Number(lat.toFixed(2)), lon: Number(lon.toFixed(2)) });
@@ -106,7 +101,6 @@ export function buildGridPoints(scope = 'sardegna') {
     return points;
   }
 
-  // Griglia Sardegna + mari circostanti (5 x 4 = 20 punti)
   for (let lat = 38.6; lat <= 41.4; lat += 0.7) {
     for (let lon = 8.0; lon <= 10.1; lon += 0.7) {
       points.push({ lat: Number(lat.toFixed(2)), lon: Number(lon.toFixed(2)) });
@@ -115,10 +109,6 @@ export function buildGridPoints(scope = 'sardegna') {
   return points;
 }
 
-/**
- * Tenta prima lo snapshot pre-calcolato da GitHub Actions (0 chiamate API per visitatore),
- * poi esegue fetch multi-modello 14 giorni su Open-Meteo se lo snapshot è assente/vecchio.
- */
 export async function fetchGridField(scope = 'sardegna') {
   try {
     const ciRes = await fetch(`./data/multimodel_14d_${scope}.json`);
@@ -134,12 +124,9 @@ export async function fetchGridField(scope = 'sardegna') {
   }
 
   const pts = buildGridPoints(scope);
-  const lats = pts.map((p) => p.lat).join(',');
-  const lons = pts.map((p) => p.lon).join(',');
-
   const params = new URLSearchParams({
-    latitude: lats,
-    longitude: lons,
+    latitude: pts.map((p) => p.lat).join(','),
+    longitude: pts.map((p) => p.lon).join(','),
     hourly: [
       'temperature_2m',
       'dew_point_2m',
@@ -180,33 +167,36 @@ export async function fetchGridField(scope = 'sardegna') {
 }
 
 /**
- * Campo marino 14 giorni per onde e mareggiata
+ * Griglia marina dettagliata (altezza onda, direzione, periodo, onda viva e swell)
+ * per Sardegna o bacino Mediterraneo/Atlantico.
  */
-export async function fetchMarineGrid() {
-  const pts = [
-    { lat: 40.96, lon: 8.15 },
-    { lat: 41.27, lon: 9.20 },
-    { lat: 40.92, lon: 9.65 },
-    { lat: 40.15, lon: 9.75 },
-    { lat: 39.20, lon: 9.65 },
-    { lat: 39.12, lon: 9.15 },
-    { lat: 38.85, lon: 8.80 },
-    { lat: 39.35, lon: 8.35 },
-    { lat: 39.95, lon: 8.32 },
-    { lat: 40.58, lon: 8.12 }
-  ];
+export async function fetchMarineGrid(scope = 'sardegna') {
+  const pts = scope === 'europa'
+    ? [
+        { lat: 36.5, lon: -6.5 }, { lat: 38.0, lon: 1.5 }, { lat: 41.0, lon: 4.5 },
+        { lat: 40.5, lon: 8.1 }, { lat: 39.2, lon: 9.7 }, { lat: 38.2, lon: 12.8 },
+        { lat: 36.5, lon: 15.5 }, { lat: 39.5, lon: 19.0 }, { lat: 43.0, lon: 15.0 },
+        { lat: 46.5, lon: -4.5 }, { lat: 51.0, lon: -7.0 }, { lat: 35.5, lon: 22.0 }
+      ]
+    : [
+        { lat: 40.96, lon: 8.15 }, { lat: 41.27, lon: 9.20 }, { lat: 41.10, lon: 9.55 },
+        { lat: 40.92, lon: 9.65 }, { lat: 40.50, lon: 9.85 }, { lat: 40.15, lon: 9.75 },
+        { lat: 39.75, lon: 9.72 }, { lat: 39.20, lon: 9.65 }, { lat: 39.12, lon: 9.15 },
+        { lat: 38.85, lon: 8.80 }, { lat: 39.00, lon: 8.35 }, { lat: 39.45, lon: 8.30 },
+        { lat: 39.95, lon: 8.32 }, { lat: 40.58, lon: 8.12 }
+      ];
 
   const params = new URLSearchParams({
     latitude: pts.map((p) => p.lat).join(','),
     longitude: pts.map((p) => p.lon).join(','),
-    hourly: 'wave_height,wave_direction,wave_period',
+    hourly: 'wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height',
     timezone: 'Europe/Rome',
     past_days: String(CONFIG.timeline.pastDays),
     forecast_days: '10'
   });
 
   const url = `${CONFIG.apis.openMeteoMarine}?${params.toString()}`;
-  const result = await fetchJsonSafe(url, 'marine14_sardegna', 45);
+  const result = await fetchJsonSafe(url, `marine14_${scope}`, 45);
   if (!result.data) {
     return { marine: null, source: result.source };
   }
@@ -221,9 +211,6 @@ export async function fetchMarineGrid() {
   };
 }
 
-/**
- * Confronto e meteogramma multi-modello 14 giorni per un singolo punto cliccato
- */
 export async function fetchPointMultiModel(lat, lon) {
   const key = `mm14_pt_${lat.toFixed(2)}_${lon.toFixed(2)}`;
   const models = [
@@ -250,7 +237,7 @@ export async function fetchPointMultiModel(lat, lon) {
     models: models.map((m) => m.id).join(','),
     wind_speed_unit: 'kmh',
     timezone: 'Europe/Rome',
-    past_days: '2',
+    past_days: String(CONFIG.timeline.pastDays),
     forecast_days: String(CONFIG.timeline.forecastDays)
   });
 
@@ -263,9 +250,6 @@ export async function fetchPointMultiModel(lat, lon) {
   };
 }
 
-/**
- * Ultimo frame radar pubblico RainViewer (Universal Blue, maxzoom nativo 7)
- */
 export async function fetchRainViewerLatest() {
   const result = await fetchJsonSafe(CONFIG.apis.rainViewerMaps, 'rainviewer_maps', 10);
   const json = result.data;

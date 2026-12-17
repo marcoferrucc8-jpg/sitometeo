@@ -6,6 +6,7 @@ import {
   fetchRainViewerLatest,
   fetchLocalFallbackSnapshot
 } from './openmeteo.js';
+import { fetchRecentEarthquakes } from './earthquakes.js';
 import {
   sampleGridAtPoint,
   sampleMarineAtPoint,
@@ -20,6 +21,7 @@ import {
   renderPointInspector,
   renderIndicesAndBulletins,
   renderBeachesList,
+  renderEarthquakesList,
   renderWebcamsList
 } from './ui.js';
 
@@ -27,6 +29,7 @@ const state = {
   scope: 'sardegna',
   mode: 'wind',
   triangulationMode: 'consensus',
+  basemap: 'dark',
   timeIndex: 0,
   times: [],
   grid: null,
@@ -35,6 +38,7 @@ const state = {
   microzones: null,
   beaches: null,
   webcams: [],
+  earthquakes: { source: 'Caricamento...', geojson: { type: 'FeatureCollection', features: [] } },
   playing: false,
   playTimer: null
 };
@@ -48,11 +52,15 @@ const els = {
   windyDock: document.getElementById('windy-layer-dock'),
   triangulationSelect: document.getElementById('select-triangulation'),
   legendBox: document.getElementById('map-legend'),
+  basemapTrigger: document.getElementById('basemap-trigger'),
+  basemapTriggerLabel: document.getElementById('basemap-trigger-label'),
+  basemapMenu: document.getElementById('basemap-preview-menu'),
   tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
   tabPanels: {
     inspector: document.getElementById('tab-inspector'),
     bulletins: document.getElementById('tab-bulletins'),
     beaches: document.getElementById('tab-beaches'),
+    quakes: document.getElementById('tab-quakes'),
     webcams: document.getElementById('tab-webcams')
   }
 };
@@ -90,10 +98,50 @@ function switchTab(name) {
   }
 }
 
+function buildBasemapPreviewMenu(mapCtrl) {
+  const entries = Object.values(CONFIG.basemaps);
+  els.basemapMenu.innerHTML = entries
+    .map((bm) => `
+      <button class="bm-option ${bm.id === state.basemap ? 'active' : ''}" data-bm="${bm.id}" type="button">
+        <div class="bm-thumb ${bm.previewClass}" ${bm.previewImg ? `style="background-image:url('${bm.previewImg}')"` : ''}></div>
+        <div class="bm-meta">
+          <strong>${bm.label}</strong>
+          <span>${bm.subtitle}</span>
+        </div>
+      </button>
+    `)
+    .join('');
+
+  els.basemapTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.basemapMenu.classList.toggle('open');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!els.basemapMenu.contains(e.target) && e.target !== els.basemapTrigger) {
+      els.basemapMenu.classList.remove('open');
+    }
+  });
+
+  for (const btn of els.basemapMenu.querySelectorAll('.bm-option')) {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.bm;
+      state.basemap = key;
+      els.basemapTriggerLabel.textContent = CONFIG.basemaps[key].label;
+      for (const b of els.basemapMenu.querySelectorAll('.bm-option')) {
+        b.classList.toggle('active', b.dataset.bm === key);
+      }
+      els.basemapMenu.classList.remove('open');
+      mapCtrl.setBasemap(key);
+    });
+  }
+}
+
 function buildWindyDock(mapCtrl) {
   els.windyDock.innerHTML = CONFIG.weatherLayers
     .map((layer) => `
       <button class="windy-btn ${layer.id === state.mode ? 'active' : ''}" data-layer="${layer.id}" title="${layer.description}">
+        <span class="windy-icon">${layer.icon}</span>
         <span class="windy-title">${layer.short}</span>
       </button>
     `)
@@ -210,7 +258,8 @@ function refreshComputedViews(mapCtrl) {
     stations: state.stations,
     microzones: state.microzones,
     beaches: state.beaches,
-    webcams: state.webcams
+    webcams: state.webcams,
+    earthquakes: state.earthquakes.geojson
   });
 
   const indices = computeSardiniaIndices(state.grid, state.timeIndex, state.triangulationMode);
@@ -232,6 +281,22 @@ function refreshComputedViews(mapCtrl) {
       weather: beach.weather,
       marine: beach.marine,
       shelter: beach.shelter
+    });
+  });
+
+  renderEarthquakesList(els.tabPanels.quakes, state.earthquakes, (feat) => {
+    const [lon, lat] = feat.geometry.coordinates;
+    const p = feat.properties;
+    mapCtrl.flyToPoint(lon, lat, 9);
+    switchTab('inspector');
+    renderPointInspector(els.tabPanels.inspector, {
+      title: `Terremoto M ${p.mag}`,
+      subtitle: `${p.place} · Profondità ${p.depthKm} km`,
+      lat,
+      lon,
+      weather: null,
+      marine: null,
+      extraHtml: `<p class="small">Distanza dalla Sardegna: <strong>${p.distSardegnaKm} km</strong> · ${p.depthLabel} · ${p.tsunamiWatch ? '⚠️ Monitorare avvisi maremoto' : 'Nessun rischio maremoto'}</p>`
     });
   });
 
@@ -287,7 +352,16 @@ async function bootstrap() {
       const p = feature.properties || {};
       const [lon, lat] = feature.geometry.coordinates;
 
-      if (feature.layer.id === 'beaches-layer') {
+      if (feature.layer.id === 'earthquakes-layer') {
+        switchTab('inspector');
+        renderPointInspector(els.tabPanels.inspector, {
+          title: `Terremoto M ${p.mag}`,
+          subtitle: `${p.place} · Profondità ${p.depthKm} km`,
+          lat,
+          lon,
+          extraHtml: `<p class="small">Distanza Sardegna: <strong>${p.distSardegnaKm} km</strong> · ${p.depthLabel}</p>`
+        });
+      } else if (feature.layer.id === 'beaches-layer') {
         const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
         const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex);
         const shelter = computeBeachShelterIndex(p, weather, marine);
@@ -319,12 +393,16 @@ async function bootstrap() {
   });
 
   await mapCtrl.init();
+  buildBasemapPreviewMenu(mapCtrl);
   buildWindyDock(mapCtrl);
 
-  const [gridRes, marineRes] = await Promise.all([
+  const [gridRes, marineRes, eqRes] = await Promise.all([
     fetchGridField('sardegna'),
-    fetchMarineGrid()
+    fetchMarineGrid('sardegna'),
+    fetchRecentEarthquakes(7, 2.0)
   ]);
+
+  state.earthquakes = eqRes;
 
   let fallbackSnapshot = null;
   if (gridRes.grid) {
@@ -361,13 +439,14 @@ async function bootstrap() {
     document.getElementById('btn-scope-sardegna').classList.add('active');
     document.getElementById('btn-scope-europa').classList.remove('active');
     mapCtrl.setView('sardegna');
-    const res = await fetchGridField('sardegna');
+    const [res, mRes] = await Promise.all([fetchGridField('sardegna'), fetchMarineGrid('sardegna')]);
     if (res.grid) {
       state.grid = res.grid;
       setStatusBadge(res.source);
       initTimelineFromGrid(state.grid);
-      refreshComputedViews(mapCtrl);
     }
+    if (mRes.marine) state.marine = mRes.marine;
+    refreshComputedViews(mapCtrl);
   });
 
   document.getElementById('btn-scope-europa').addEventListener('click', async () => {
@@ -375,17 +454,14 @@ async function bootstrap() {
     document.getElementById('btn-scope-europa').classList.add('active');
     document.getElementById('btn-scope-sardegna').classList.remove('active');
     mapCtrl.setView('europa');
-    const res = await fetchGridField('europa');
+    const [res, mRes] = await Promise.all([fetchGridField('europa'), fetchMarineGrid('europa')]);
     if (res.grid) {
       state.grid = res.grid;
       setStatusBadge(res.source);
       initTimelineFromGrid(state.grid);
-      refreshComputedViews(mapCtrl);
     }
-  });
-
-  document.getElementById('select-basemap').addEventListener('change', (e) => {
-    mapCtrl.setBasemap(e.target.value);
+    if (mRes.marine) state.marine = mRes.marine;
+    refreshComputedViews(mapCtrl);
   });
 
   document.getElementById('chk-heatmap').addEventListener('change', (e) => {
@@ -394,11 +470,17 @@ async function bootstrap() {
   document.getElementById('chk-wind').addEventListener('change', (e) => {
     mapCtrl.setWindParticlesVisible(e.target.checked);
   });
+  document.getElementById('chk-infrared').addEventListener('change', (e) => {
+    mapCtrl.setInfraredLayer(e.target.checked);
+  });
   document.getElementById('chk-stations').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('stations-layer', e.target.checked);
   });
   document.getElementById('chk-beaches').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('beaches-layer', e.target.checked);
+  });
+  document.getElementById('chk-quakes').addEventListener('change', (e) => {
+    mapCtrl.setLayerVisibility('earthquakes-layer', e.target.checked);
   });
   document.getElementById('chk-webcams').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('webcams-layer', e.target.checked);

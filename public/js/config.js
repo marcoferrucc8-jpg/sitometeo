@@ -1,7 +1,7 @@
 /**
  * Configurazione centrale Zero-Cost per il portale meteorologico della Sardegna.
  * Tutti gli endpoint usati sono gratuiti (uso non commerciale) e non richiedono
- * carte di credito, server backend o chiavi a consumo.
+ * API key, carte di credito o server backend.
  */
 export const CONFIG = {
   appName: 'SardegnaMeteo Zero',
@@ -26,46 +26,77 @@ export const CONFIG = {
   apis: {
     openMeteoForecast: 'https://api.open-meteo.com/v1/forecast',
     openMeteoMarine: 'https://marine-api.open-meteo.com/v1/marine',
-    rainViewerMaps: 'https://api.rainviewer.com/public/weather-maps.json'
+    rainViewerMaps: 'https://api.rainviewer.com/public/weather-maps.json',
+    ingvEarthquakes: 'https://webservices.ingv.it/fdsnws/event/1/query',
+    usgsEarthquakes: 'https://earthquake.usgs.gov/fdsnws/event/1/query',
+    nasaGibsInfrared: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Night/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png',
+    nasaGibsInfraredDay: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_Brightness_Temp_BandI5_Day/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png'
   },
 
-  // RainViewer free public tier si ferma a zoom 7: impostando maxzoom=7 su MapLibre
-  // il browser attiva l'overzoom automatico e il radar non scompare mai zoomando.
+  // RainViewer free public tier si ferma a zoom 7 -> overzoom automatico fino a z20
   rainViewerMaxZoom: 7,
+  gibsMaxZoom: 7,
 
-  // Basemap gratuite con maxzoom sicuro per evitare "This zoom isn't available"
+  // Basemap 100% gratuite SENZA API KEY (OpenFreeMap vettoriale + Esri Satellite + OpenTopoMap)
   basemaps: {
     dark: {
       id: 'dark',
-      label: 'Scuro Meteo (Carto)',
-      maxzoom: 14,
+      type: 'style',
+      label: 'Mappa Scura Meteo',
+      subtitle: 'Vettoriale OpenFreeMap Dark (senza API key)',
+      styleUrl: 'https://tiles.openfreemap.org/styles/dark',
+      previewClass: 'preview-dark',
+      attribution: '&copy; OpenFreeMap &copy; OpenStreetMap contributors'
+    },
+    satellite: {
+      id: 'satellite',
+      type: 'raster',
+      label: 'Satellitare HD',
+      subtitle: 'Immagini satellitari reali Esri World Imagery',
+      maxzoom: 17,
       tiles: [
-        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
       ],
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+      labelsTiles: [
+        'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+      ],
+      previewClass: 'preview-sat',
+      previewImg: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/24/33',
+      attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics'
     },
     terrain: {
       id: 'terrain',
-      label: 'Orografico (OpenTopoMap)',
+      type: 'raster',
+      label: 'Orografico & Rilievi',
+      subtitle: 'Curve di livello e vallate (OpenTopoMap)',
       maxzoom: 14,
       tiles: [
         'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
         'https://b.tile.opentopomap.org/{z}/{x}/{y}.png'
       ],
-      attribution: '&copy; OpenStreetMap, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)'
+      previewClass: 'preview-terrain',
+      previewImg: 'https://a.tile.opentopomap.org/6/33/24.png',
+      attribution: '&copy; OpenStreetMap, SRTM | &copy; OpenTopoMap (CC-BY-SA)'
+    },
+    liberty: {
+      id: 'liberty',
+      type: 'style',
+      label: 'Stradale Chiara',
+      subtitle: 'Mappa vettoriale dettagliata (OpenFreeMap)',
+      styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+      previewClass: 'preview-street',
+      attribution: '&copy; OpenFreeMap &copy; OpenStreetMap contributors'
     }
   },
 
-  // Livelli grafici stile Windy selezionabili sulla mappa
   weatherLayers: [
     {
       id: 'wind',
       label: 'Vento & Particelle',
       short: 'Vento',
+      icon: '💨',
       unit: 'km/h',
-      description: 'Velocità del vento a 10m + flusso particellare animato 60 FPS',
+      description: 'Velocità vento a 10m + flusso particellare animato 60 FPS',
       legend: [
         ['0', '#1e3a8a'],
         ['20', '#06b6d4'],
@@ -79,6 +110,7 @@ export const CONFIG = {
       id: 'precip',
       label: 'Pioggia & Nubifragi',
       short: 'Pioggia',
+      icon: '🌧️',
       unit: 'mm/h',
       description: 'Intensità precipitazioni: dal blu debole al rosso/bianco/nero estremo',
       legend: [
@@ -95,6 +127,7 @@ export const CONFIG = {
       id: 'convective',
       label: 'Temporali & Supercelle (PRETEMP)',
       short: 'Supercelle',
+      icon: '⛈️',
       unit: 'Liv. 0-3',
       description: 'Indice convettivo triangolato (CAPE + Shear 500hPa + Lifted Index)',
       legend: [
@@ -107,10 +140,11 @@ export const CONFIG = {
     },
     {
       id: 'cyclone',
-      label: 'Cicloni, Medicanes & Uragani',
+      label: 'Cicloni, Medicanes & Isobare',
       short: 'Cicloni',
+      icon: '🌀',
       unit: 'hPa / km/h',
-      description: 'Minimi barici MSLP, isobare, vorticità ciclonica e raffiche violente',
+      description: 'Minimi barici MSLP, isobare e raffiche violente',
       legend: [
         ['1025 hPa', '#0ea5e9'],
         ['1010', '#22c55e'],
@@ -121,9 +155,25 @@ export const CONFIG = {
       ]
     },
     {
+      id: 'waves',
+      label: 'Onde, Swell & Stato Mare',
+      short: 'Onde',
+      icon: '🌊',
+      unit: 'm / s',
+      description: 'Altezza significativa, direzione swell, periodo e scala Douglas',
+      legend: [
+        ['0.3 m', '#0284c7'],
+        ['1.0 m', '#14b8a6'],
+        ['2.0 m', '#facc15'],
+        ['3.5 m', '#ef4444'],
+        ['5.0+ m', '#ffffff']
+      ]
+    },
+    {
       id: 'gusts',
       label: 'Raffiche & Downburst',
       short: 'Raffiche',
+      icon: '🌬️',
       unit: 'km/h',
       description: 'Picchi di raffica previsti al suolo (confronto tra modelli)',
       legend: [
@@ -138,8 +188,9 @@ export const CONFIG = {
       id: 'temp',
       label: 'Temperatura & Calima',
       short: 'Temp',
+      icon: '🌡️',
       unit: '°C',
-      description: 'Temperatura aria a 2 metri con evidenziazione ondate di calore/gelo',
+      description: 'Temperatura aria a 2m con evidenziazione picchi di caldo o gelo',
       legend: [
         ['0°C', '#3b82f6'],
         ['10°C', '#06b6d4'],
@@ -148,38 +199,15 @@ export const CONFIG = {
         ['38°C', '#ef4444'],
         ['44°C+', '#ffffff']
       ]
-    },
-    {
-      id: 'waves',
-      label: 'Onde & Stato Mare',
-      short: 'Onde',
-      unit: 'm',
-      description: 'Altezza significativa del moto ondoso sulle coste',
-      legend: [
-        ['0.3 m', '#0284c7'],
-        ['1.0 m', '#14b8a6'],
-        ['2.0 m', '#facc15'],
-        ['3.5 m', '#ef4444'],
-        ['5.0+ m', '#ffffff']
-      ]
     }
-  ],
-
-  triangulationModes: [
-    { id: 'consensus', label: 'Consenso (ECMWF+ICON+GFS)' },
-    { id: 'worst_case', label: 'Worst-Case (Picchi Estremi)' },
-    { id: 'ecmwf', label: 'Solo ECMWF IFS' },
-    { id: 'icon', label: 'Solo ICON DWD' },
-    { id: 'gfs', label: 'Solo GFS NOAA' }
   ],
 
   cache: {
     ttlMinutes: 30,
     rateLimitCooldownMinutes: 15,
-    storagePrefix: 'smz_v2_'
+    storagePrefix: 'smz_v3_'
   },
 
-  // Orizzonte temporale: 3 giorni passati + 14 giorni futuri (triangolazione 2 settimane)
   timeline: {
     pastDays: 3,
     forecastDays: 14

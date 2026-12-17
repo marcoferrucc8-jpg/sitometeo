@@ -1,4 +1,4 @@
-import { sampleGridAtPoint } from './meteo-engine.js';
+import { preExtractGrid, sampleExtractedGridAtPoint } from './meteo-engine.js';
 
 /**
  * Motore di animazione particelle vento & campo scalare (60 FPS)
@@ -11,6 +11,7 @@ export class WindParticleLayer {
     this.ctx = canvas.getContext('2d');
     this.map = map;
     this.grid = null;
+    this.extractedGrid = [];
     this.timeIndex = 0;
     this.mode = 'wind';
     this.triangulationMode = 'consensus';
@@ -61,18 +62,19 @@ export class WindParticleLayer {
     this.timeIndex = timeIndex;
     this.mode = mode;
     this.triangulationMode = triangulationMode;
+    this.extractedGrid = preExtractGrid(grid, timeIndex, triangulationMode);
     this.rebuildScreenField();
   }
 
   rebuildScreenField() {
-    if (!this.grid || !this.map || this.width <= 1) return;
+    if (!this.extractedGrid.length || !this.map || this.width <= 1) return;
 
     for (let r = 0; r < this.rows; r++) {
       const sy = (r / (this.rows - 1)) * this.height;
       for (let c = 0; c < this.cols; c++) {
         const sx = (c / (this.cols - 1)) * this.width;
         const lngLat = this.map.unproject([sx, sy]);
-        const s = sampleGridAtPoint(this.grid, lngLat.lat, lngLat.lng, this.timeIndex, this.triangulationMode);
+        const s = sampleExtractedGridAtPoint(this.extractedGrid, lngLat.lat, lngLat.lng);
         const idx = r * this.cols + c;
         if (s) {
           this.uField[idx] = s.u;

@@ -1,10 +1,13 @@
-import { sampleGridAtPoint, sampleMarineAtPoint } from './meteo-engine.js';
+import {
+  preExtractGrid,
+  preExtractMarineGrid,
+  sampleExtractedGridAtPoint,
+  sampleMarineAtPoint
+} from './meteo-engine.js';
 
 /**
  * Layer grafico continuo stile Windy su Canvas sincronizzato con MapLibre GL JS.
- * Renderizza campi interpolati fluidi con scale colori ad alta dinamica
- * (dal blu -> verde -> giallo -> rosso -> magenta -> bianco -> nero per eventi estremi)
- * e isobare dinamiche in modalità Cicloni/Pressione.
+ * Include isobare dinamiche in modalità Cicloni e frecce direzione swell in modalità Onde.
  */
 
 function lerpColor(c1, c2, t) {
@@ -32,26 +35,25 @@ function sampleStops(val, stops) {
 
 const COLOR_RAMPS = {
   wind: [
-    [0, [15, 23, 42, 40]],
-    [15, [6, 182, 212, 110]],
-    [35, [34, 197, 94, 145]],
-    [60, [250, 204, 21, 170]],
+    [0, [15, 23, 42, 45]],
+    [15, [6, 182, 212, 115]],
+    [35, [34, 197, 94, 150]],
+    [60, [250, 204, 21, 175]],
     [85, [249, 115, 22, 195]],
     [110, [239, 68, 68, 215]],
     [140, [255, 255, 255, 230]]
   ],
   gusts: [
-    [0, [15, 23, 42, 30]],
-    [25, [2, 132, 199, 115]],
-    [50, [16, 185, 129, 145]],
+    [0, [15, 23, 42, 35]],
+    [25, [2, 132, 199, 120]],
+    [50, [16, 185, 129, 150]],
     [75, [245, 158, 11, 180]],
     [100, [239, 68, 68, 210]],
     [130, [255, 255, 255, 230]]
   ],
-  // Precipitazioni: trasparente -> blu -> verde -> giallo -> arancione -> rosso -> magenta -> bianco -> nero
   precip: [
     [0.0, [0, 0, 0, 0]],
-    [0.15, [37, 99, 235, 130]],
+    [0.15, [37, 99, 235, 135]],
     [1.5, [34, 197, 94, 165]],
     [6.0, [234, 179, 8, 185]],
     [15.0, [239, 68, 68, 205]],
@@ -59,18 +61,16 @@ const COLOR_RAMPS = {
     [60.0, [255, 255, 255, 235]],
     [95.0, [9, 9, 11, 240]]
   ],
-  // Temporali & Supercelle stile PRETEMP (Livelli 0 -> 3+)
   convective: [
     [0.0, [0, 0, 0, 0]],
-    [0.35, [34, 197, 94, 115]],
+    [0.35, [34, 197, 94, 120]],
     [1.0, [250, 204, 21, 165]],
     [1.8, [239, 68, 68, 195]],
     [2.5, [217, 70, 239, 220]],
     [3.1, [255, 255, 255, 235]]
   ],
-  // Cicloni / Medicanes / Uragani (valore inverso rispetto a 1030 hPa + vento estremo)
   cyclone: [
-    [955, [9, 9, 11, 230]],      // Minimo estremo uragano/medicane
+    [955, [9, 9, 11, 230]],
     [972, [255, 255, 255, 215]],
     [988, [239, 68, 68, 195]],
     [1000, [245, 158, 11, 165]],
@@ -87,9 +87,9 @@ const COLOR_RAMPS = {
     [45, [255, 255, 255, 225]]
   ],
   waves: [
-    [0.0, [2, 132, 199, 60]],
-    [0.8, [20, 184, 166, 130]],
-    [1.8, [250, 204, 21, 170]],
+    [0.0, [2, 132, 199, 65]],
+    [0.8, [20, 184, 166, 135]],
+    [1.8, [250, 204, 21, 175]],
     [3.2, [239, 68, 68, 205]],
     [5.0, [255, 255, 255, 230]]
   ]
@@ -100,13 +100,10 @@ export class HeatmapLayer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.map = map;
-    this.grid = null;
-    this.marine = null;
-    this.timeIndex = 0;
+    this.extractedGrid = [];
+    this.extractedMarine = [];
     this.mode = 'wind';
-    this.triangulationMode = 'consensus';
 
-    // Griglia a bassa risoluzione interpolata su offscreen canvas per 60 FPS senza lag
     this.cols = 48;
     this.rows = 36;
     this.offscreen = document.createElement('canvas');
@@ -126,11 +123,9 @@ export class HeatmapLayer {
   }
 
   setData({ grid, marine, timeIndex, mode, triangulationMode }) {
-    this.grid = grid;
-    this.marine = marine;
-    this.timeIndex = timeIndex;
     this.mode = mode;
-    this.triangulationMode = triangulationMode;
+    this.extractedGrid = preExtractGrid(grid, timeIndex, triangulationMode);
+    this.extractedMarine = preExtractMarineGrid(marine, timeIndex);
     this.render();
   }
 
@@ -139,7 +134,7 @@ export class HeatmapLayer {
   }
 
   render() {
-    if (!this.grid || !this.map || this.width <= 1) return;
+    if (!this.extractedGrid.length || !this.map || this.width <= 1) return;
 
     const imgData = this.offCtx.createImageData(this.cols, this.rows);
     const data = imgData.data;
@@ -154,15 +149,14 @@ export class HeatmapLayer {
 
         let val = 0;
         if (this.mode === 'waves') {
-          const m = sampleMarineAtPoint(this.marine, lngLat.lat, lngLat.lng, this.timeIndex);
+          const m = sampleMarineAtPoint(this.extractedMarine, lngLat.lat, lngLat.lng);
           val = m?.waveHeightM ?? 0;
         } else {
-          const s = sampleGridAtPoint(this.grid, lngLat.lat, lngLat.lng, this.timeIndex, this.triangulationMode);
+          const s = sampleExtractedGridAtPoint(this.extractedGrid, lngLat.lat, lngLat.lng);
           if (s) {
             if (this.mode === 'precip') val = s.precipMm;
             else if (this.mode === 'convective') val = s.convectiveLevel;
             else if (this.mode === 'cyclone') {
-              // Combina minimo barico e penalità vento estremo per evidenziare Medicanes/Uragani
               const windBoost = s.windGustKmh > 75 ? (s.windGustKmh - 75) * 0.3 : 0;
               val = s.mslpHpa - windBoost;
               mslpMatrix[r * this.cols + c] = s.mslpHpa;
@@ -187,9 +181,46 @@ export class HeatmapLayer {
     this.ctx.imageSmoothingQuality = 'high';
     this.ctx.drawImage(this.offscreen, 0, 0, this.width, this.height);
 
-    // Disegna isobare semplificate in modalità Cicloni/Pressione
     if (this.mode === 'cyclone' && mslpMatrix) {
       this.drawIsobars(mslpMatrix);
+    } else if (this.mode === 'waves') {
+      this.drawWaveArrows();
+    }
+  }
+
+  drawWaveArrows() {
+    if (!this.extractedMarine.length) return;
+    this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    this.ctx.lineWidth = 1.6;
+    this.ctx.font = '600 10px Inter, sans-serif';
+
+    for (const pt of this.extractedMarine) {
+      const p = this.map.project([pt.lon, pt.lat]);
+      if (p.x < 10 || p.x > this.width - 10 || p.y < 10 || p.y > this.height - 10) continue;
+
+      // Direzione DI PROPAGAZIONE = direzione di provenienza + 180°
+      const toRad = ((pt.waveDirDeg + 180) * Math.PI) / 180;
+      const len = Math.min(24, 10 + pt.waveHeightM * 4);
+      const dx = Math.sin(toRad) * len;
+      const dy = -Math.cos(toRad) * len;
+
+      this.ctx.beginPath();
+      this.ctx.moveTo(p.x - dx * 0.4, p.y - dy * 0.4);
+      this.ctx.lineTo(p.x + dx * 0.6, p.y + dy * 0.6);
+      this.ctx.stroke();
+
+      // Punta freccia
+      const head = 5;
+      const ang = Math.atan2(dy, dx);
+      this.ctx.beginPath();
+      this.ctx.moveTo(p.x + dx * 0.6, p.y + dy * 0.6);
+      this.ctx.lineTo(p.x + dx * 0.6 - head * Math.cos(ang - 0.5), p.y + dy * 0.6 - head * Math.sin(ang - 0.5));
+      this.ctx.lineTo(p.x + dx * 0.6 - head * Math.cos(ang + 0.5), p.y + dy * 0.6 - head * Math.sin(ang + 0.5));
+      this.ctx.closePath();
+      this.ctx.fill();
+
+      this.ctx.fillText(`${pt.waveHeightM}m`, p.x + 7, p.y - 4);
     }
   }
 

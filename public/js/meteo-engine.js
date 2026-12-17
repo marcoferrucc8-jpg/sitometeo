@@ -1,10 +1,7 @@
 /**
  * Motore Meteorologico Deterministico & Triangolazione Multi-Modello 14 Giorni (0 €).
- * - Incrocia ECMWF IFS, ICON DWD e GFS NOAA (Consenso, Worst-Case o Singolo Modello)
- * - Calcola Shear 10m-500hPa, Livelli Convettivi / Supercelle stile PRETEMP (0..3)
- * - Calcola Indice Cicloni / Medicanes (MSLP + vento estremo + vorticità)
- * - Calcola Indici Sardegna (Venturi Bocche, Stau/Föhn, Calima, Sentinella Idrologica)
- * - Calcola Indice di Riparabilità Spiagge e 25 Bollettini micro-zona
+ * Ottimizzato con pre-estrazione della griglia per mantenere 60 FPS durante
+ * il trascinamento della mappa.
  */
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -40,6 +37,23 @@ export function angleDiffDeg(a, b) {
   return Math.abs(((a - b + 540) % 360) - 180);
 }
 
+/**
+ * Scala Douglas dello stato del mare (0-9) in base all'altezza significativa dell'onda (m)
+ */
+export function getDouglasSeaScale(waveHeightM) {
+  const h = Number(waveHeightM || 0);
+  if (h < 0.05) return { degree: 0, label: 'Calmo (forza 0)' };
+  if (h < 0.1) return { degree: 1, label: 'Quasi calmo (forza 1)' };
+  if (h < 0.5) return { degree: 2, label: 'Poco mosso (forza 2)' };
+  if (h < 1.25) return { degree: 3, label: 'Mosso (forza 3)' };
+  if (h < 2.5) return { degree: 4, label: 'Molto mosso (forza 4)' };
+  if (h < 4.0) return { degree: 5, label: 'Agitato (forza 5)' };
+  if (h < 6.0) return { degree: 6, label: 'Molto agitato (forza 6)' };
+  if (h < 9.0) return { degree: 7, label: 'Grosso (forza 7)' };
+  if (h < 14.0) return { degree: 8, label: 'Molto grosso (forza 8)' };
+  return { degree: 9, label: 'Tempestoso (forza 9)' };
+}
+
 function readHourlyVar(h, baseKey, idx, modelId) {
   if (modelId) {
     const k = `${baseKey}_${modelId}`;
@@ -67,12 +81,14 @@ function aggregateTriangulatedValue(valuesWithWeights, mode, aggType = 'avg') {
   return sumW > 0 ? sumV / sumW : valid[0].val;
 }
 
-function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
+export function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
   if (!cell.hourly) {
     const u = (cell.u ?? 0) * 3.6;
     const v = (cell.v ?? 0) * 3.6;
     const { speed, dir } = uvToSpeedDir(u, v);
     return {
+      lat: cell.lat,
+      lon: cell.lon,
       u, v,
       windSpeedKmh: speed,
       windDirDeg: dir,
@@ -84,8 +100,7 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
       cape: 0,
       liftedIndex: 2,
       shearMs: 4,
-      convectiveLevel: 0,
-      activeModels: 1
+      convectiveLevel: 0
     };
   }
 
@@ -106,14 +121,12 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
     return readHourlyVar(h, key, idx, null);
   };
 
-  // Vettori vento al suolo (10m) e in quota (500 hPa) per calcolare il Wind Shear profondo
   let uSum = 0;
   let vSum = 0;
   let wSum = 0;
   let u500Sum = 0;
   let v500Sum = 0;
   let w500Sum = 0;
-  let activeModels = 0;
 
   for (const m of modelsToUse) {
     const spd = readHourlyVar(h, 'wind_speed_10m', idx, m.id);
@@ -131,7 +144,6 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
         vSum += uv.v * m.weight;
         wSum += m.weight;
       }
-      activeModels++;
     }
 
     const spd5 = readHourlyVar(h, 'wind_speed_500hPa', idx, m.id);
@@ -160,7 +172,6 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
   const cape = collect('cape', 'max') ?? 0;
   const liftedIndex = collect('lifted_index', 'min') ?? 3;
 
-  // Calcolo Livello Convettivo / Supercelle stile PRETEMP (0..3.2)
   let convectiveLevel = 0;
   if (cape >= 150 || liftedIndex <= -0.5) {
     const capeFactor = Math.min(1.6, cape / 1400);
@@ -168,11 +179,12 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
     const liFactor = liftedIndex < 0 ? Math.min(0.8, Math.abs(liftedIndex) / 7) : 0;
     const triggerBonus = precipMm > 0.2 ? 0.35 : 0;
     convectiveLevel = Math.min(3.2, capeFactor + shearFactor * 0.75 + liFactor + triggerBonus);
-    // Senza un minimo di CAPE o precipitazione, evitiamo falsi livelli > 1
     if (cape < 400 && convectiveLevel > 1.1) convectiveLevel = 1.1;
   }
 
   return {
+    lat: cell.lat,
+    lon: cell.lon,
     u, v,
     windSpeedKmh,
     windDirDeg,
@@ -184,16 +196,21 @@ function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensus') {
     cape,
     liftedIndex,
     shearMs,
-    convectiveLevel,
-    activeModels: Math.max(1, activeModels)
+    convectiveLevel
   };
 }
 
 /**
- * Interpolazione IDW della griglia multi-modello sul punto (lat, lon)
+ * Pre-estrae tutti i punti della griglia per una specifica ora e modalità di triangolazione.
+ * Riduce di ~20x il costo CPU di heatmap e particelle vento.
  */
-export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMode = 'consensus') {
-  if (!grid || grid.length === 0) return null;
+export function preExtractGrid(grid, timeIndex = 0, triangulationMode = 'consensus') {
+  if (!grid || grid.length === 0) return [];
+  return grid.map((cell) => extractCellAtTime(cell, timeIndex, triangulationMode));
+}
+
+export function sampleExtractedGridAtPoint(extracted, lat, lon) {
+  if (!extracted || extracted.length === 0) return null;
 
   let weightSum = 0;
   let uSum = 0;
@@ -207,12 +224,13 @@ export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMo
   let liSum = 0;
   let shearSum = 0;
   let convSum = 0;
-  let validCount = 0;
 
-  for (const cell of grid) {
-    const d2 = Math.pow(cell.lat - lat, 2) + Math.pow(cell.lon - lon, 2);
+  for (let i = 0; i < extracted.length; i++) {
+    const c = extracted[i];
+    const dLat = c.lat - lat;
+    const dLon = c.lon - lon;
+    const d2 = dLat * dLat + dLon * dLon;
     const w = d2 < 1e-6 ? 1e6 : 1 / d2;
-    const c = extractCellAtTime(cell, timeIndex, triangulationMode);
 
     weightSum += w;
     uSum += w * c.u;
@@ -226,10 +244,9 @@ export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMo
     liSum += w * c.liftedIndex;
     shearSum += w * c.shearMs;
     convSum += w * c.convectiveLevel;
-    validCount++;
   }
 
-  if (validCount === 0 || weightSum === 0) return null;
+  if (weightSum === 0) return null;
   const uAvg = uSum / weightSum;
   const vAvg = vSum / weightSum;
   const { speed, dir } = uvToSpeedDir(uAvg, vAvg);
@@ -252,34 +269,71 @@ export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMo
   };
 }
 
-export function sampleMarineAtPoint(marineGrid, lat, lon, timeIndex = 0) {
-  if (!marineGrid || marineGrid.length === 0) return null;
+export function sampleGridAtPoint(grid, lat, lon, timeIndex = 0, triangulationMode = 'consensus') {
+  const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
+  return sampleExtractedGridAtPoint(extracted, lat, lon);
+}
+
+export function preExtractMarineGrid(marineGrid, timeIndex = 0) {
+  if (!marineGrid || marineGrid.length === 0) return [];
+  return marineGrid.map((pt) => {
+    if (pt.hourly) {
+      const h = pt.hourly;
+      const idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
+      const waveHeightM = Number((h.wave_height?.[idx] ?? 0).toFixed(2));
+      const waveDirDeg = Math.round(h.wave_direction?.[idx] ?? 0);
+      const wavePeriodS = Number((h.wave_period?.[idx] ?? 0).toFixed(1));
+      const windWaveM = Number((h.wind_wave_height?.[idx] ?? waveHeightM * 0.6).toFixed(2));
+      const swellWaveM = Number((h.swell_wave_height?.[idx] ?? waveHeightM * 0.4).toFixed(2));
+      const wavelengthM = Number((1.56 * wavePeriodS * wavePeriodS).toFixed(0));
+      return {
+        lat: pt.lat,
+        lon: pt.lon,
+        waveHeightM,
+        waveDirDeg,
+        waveCompass: degToCompass(waveDirDeg),
+        wavePeriodS,
+        windWaveM,
+        swellWaveM,
+        wavelengthM,
+        douglas: getDouglasSeaScale(waveHeightM)
+      };
+    }
+    const waveHeightM = Number((pt.wave_h ?? 0.5).toFixed(2));
+    const wavePeriodS = Number((pt.wave_per ?? 5.0).toFixed(1));
+    const waveDirDeg = Math.round(pt.wave_dir ?? 300);
+    return {
+      lat: pt.lat,
+      lon: pt.lon,
+      waveHeightM,
+      waveDirDeg,
+      waveCompass: degToCompass(waveDirDeg),
+      wavePeriodS,
+      windWaveM: Number((waveHeightM * 0.6).toFixed(2)),
+      swellWaveM: Number((waveHeightM * 0.4).toFixed(2)),
+      wavelengthM: Number((1.56 * wavePeriodS * wavePeriodS).toFixed(0)),
+      douglas: getDouglasSeaScale(waveHeightM)
+    };
+  });
+}
+
+export function sampleMarineAtPoint(marineGridOrExtracted, lat, lon, timeIndex = 0) {
+  if (!marineGridOrExtracted || marineGridOrExtracted.length === 0) return null;
+  const list = marineGridOrExtracted[0]?.douglas
+    ? marineGridOrExtracted
+    : preExtractMarineGrid(marineGridOrExtracted, timeIndex);
+
   let nearest = null;
   let bestD2 = Infinity;
-
-  for (const pt of marineGrid) {
-    const d2 = Math.pow(pt.lat - lat, 2) + Math.pow(pt.lon - lon, 2);
+  for (let i = 0; i < list.length; i++) {
+    const pt = list[i];
+    const d2 = (pt.lat - lat) ** 2 + (pt.lon - lon) ** 2;
     if (d2 < bestD2) {
       bestD2 = d2;
       nearest = pt;
     }
   }
-  if (!nearest) return null;
-
-  if (nearest.hourly) {
-    const h = nearest.hourly;
-    const idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
-    return {
-      waveHeightM: Number((h.wave_height?.[idx] ?? 0).toFixed(2)),
-      waveDirDeg: Math.round(h.wave_direction?.[idx] ?? 0),
-      wavePeriodS: Number((h.wave_period?.[idx] ?? 0).toFixed(1))
-    };
-  }
-  return {
-    waveHeightM: nearest.wave_h ?? 0.5,
-    waveDirDeg: nearest.wave_dir ?? 300,
-    wavePeriodS: nearest.wave_per ?? 5.0
-  };
+  return nearest;
 }
 
 export function computeBeachShelterIndex(beachProps, weather, marine) {
@@ -333,15 +387,13 @@ export function computeBeachShelterIndex(beachProps, weather, marine) {
   };
 }
 
-/**
- * Indici mesoscala Sardegna + Rischio Convettivo PRETEMP & Trend Settimana 2 (giorni 8-14)
- */
 export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 'consensus') {
-  const nw = sampleGridAtPoint(grid, 40.63, 8.29, timeIndex, triangulationMode);
-  const bocche = sampleGridAtPoint(grid, 41.24, 9.19, timeIndex, triangulationMode);
-  const ne = sampleGridAtPoint(grid, 40.90, 9.52, timeIndex, triangulationMode);
-  const central = sampleGridAtPoint(grid, 40.02, 9.29, timeIndex, triangulationMode);
-  const south = sampleGridAtPoint(grid, 39.25, 9.05, timeIndex, triangulationMode);
+  const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
+  const nw = sampleExtractedGridAtPoint(extracted, 40.63, 8.29);
+  const bocche = sampleExtractedGridAtPoint(extracted, 41.24, 9.19);
+  const ne = sampleExtractedGridAtPoint(extracted, 40.90, 9.52);
+  const central = sampleExtractedGridAtPoint(extracted, 40.02, 9.29);
+  const south = sampleExtractedGridAtPoint(extracted, 39.25, 9.05);
 
   const boccheSpeed = bocche?.windSpeedKmh ?? 0;
   const nwSpeed = nw?.windSpeedKmh ?? 1;
@@ -379,16 +431,13 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
   let maxGust = 0;
   let maxPrecip = 0;
 
-  if (grid && grid.length > 0) {
-    for (const cell of grid) {
-      const c = extractCellAtTime(cell, timeIndex, triangulationMode);
-      if (c.convectiveLevel > maxConv) maxConv = c.convectiveLevel;
-      if (c.cape > maxCape) maxCape = c.cape;
-      if (c.shearMs > maxShear) maxShear = c.shearMs;
-      if (c.mslpHpa < minMslp) minMslp = c.mslpHpa;
-      if (c.windGustKmh > maxGust) maxGust = c.windGustKmh;
-      if (c.precipMm > maxPrecip) maxPrecip = c.precipMm;
-    }
+  for (const c of extracted) {
+    if (c.convectiveLevel > maxConv) maxConv = c.convectiveLevel;
+    if (c.cape > maxCape) maxCape = c.cape;
+    if (c.shearMs > maxShear) maxShear = c.shearMs;
+    if (c.mslpHpa < minMslp) minMslp = c.mslpHpa;
+    if (c.windGustKmh > maxGust) maxGust = c.windGustKmh;
+    if (c.precipMm > maxPrecip) maxPrecip = c.precipMm;
   }
 
   let pretempLevel = 0;
@@ -396,7 +445,7 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
   let pretempTone = 'good';
   if (maxConv >= 2.5) {
     pretempLevel = 3;
-    pretempLabel = `Livello 3 · Rischio Supercelle / Estremo (CAPE ${Math.round(maxCape)}, Shear ${Math.round(maxShear)} m/s)`;
+    pretempLabel = `Livello 3 · Supercelle / Estremo (CAPE ${Math.round(maxCape)}, Shear ${Math.round(maxShear)} m/s)`;
     pretempTone = 'danger';
   } else if (maxConv >= 1.6) {
     pretempLevel = 2;
@@ -418,19 +467,21 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
     cycloneTone = 'warn';
   }
 
-  // Scansione Settimana 2 (seconda metà della serie temporale fino a +14 giorni)
-  let week2Summary = 'Nessuna anomalia severa rilevata nella seconda settimana.';
+  // Scansione precisa basata su timestamp reale per la Settimana 2 (+7..14 giorni)
+  let week2Summary = 'Nessuna anomalia severa rilevata tra +7 e +14 giorni.';
   let week2Tone = 'good';
   if (grid && grid.length > 0 && grid[0].hourly?.time?.length > 10) {
     const times = grid[0].hourly.time;
-    const mid = Math.floor(times.length * 0.55);
+    const week2ThresholdMs = Date.now() + 7 * 86400000;
     let w2MaxGust = 0;
     let w2MaxRain = 0;
     let w2MinMslp = 1040;
     let w2MaxConv = 0;
     let w2PeakTime = '';
 
-    for (let t = mid; t < times.length; t++) {
+    for (let t = 0; t < times.length; t++) {
+      const ms = Date.parse(times[t]);
+      if (Number.isNaN(ms) || ms < week2ThresholdMs) continue;
       for (let g = 0; g < grid.length; g += 2) {
         const c = extractCellAtTime(grid[g], t, 'worst_case');
         if (c.precipMm > w2MaxRain) { w2MaxRain = c.precipMm; w2PeakTime = times[t]; }
@@ -472,9 +523,6 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
   };
 }
 
-/**
- * Analisi multi-modello su un punto singolo per tabella e meteogramma 14 giorni
- */
 export function analyzeMultiModelSpread(rawApiData, timeIndex = 0) {
   if (!rawApiData || !rawApiData.hourly) return null;
   const h = rawApiData.hourly;
@@ -516,11 +564,12 @@ export function analyzeMultiModelSpread(rawApiData, timeIndex = 0) {
 
 export function generateMicrozoneBulletins(microzonesGeoJson, grid, timeIndex = 0, triangulationMode = 'consensus') {
   if (!microzonesGeoJson?.features) return [];
+  const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
 
   return microzonesGeoJson.features.map((feat) => {
     const p = feat.properties;
     const [lon, lat] = feat.geometry.coordinates;
-    const sample = sampleGridAtPoint(grid, lat, lon, timeIndex, triangulationMode);
+    const sample = sampleExtractedGridAtPoint(extracted, lat, lon);
 
     if (!sample) {
       return { id: p.id, name: p.name, sector: p.sector, summary: 'Dati in attesa di aggiornamento.', badge: 'N/D' };

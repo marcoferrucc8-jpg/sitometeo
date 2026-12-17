@@ -1,8 +1,8 @@
 import { renderMultiModelMeteogram } from './charts.js';
 
 /**
- * Rendering pannelli laterali, legenda grafica Windy-style,
- * meteogramma 14 giorni e quadro convettivo stile PRETEMP.
+ * Rendering pannelli laterali, legenda grafica a barra continua,
+ * meteogramma 14 giorni, quadro PRETEMP, onde dettagliate e terremoti INGV.
  */
 
 function esc(value) {
@@ -15,22 +15,24 @@ function esc(value) {
 
 export function renderLegend(container, layerConfig) {
   if (!container || !layerConfig) return;
-  const stopsHtml = layerConfig.legend
-    .map(([lbl, hex]) => `<div class="legend-stop"><span class="swatch" style="background:${hex}"></span><span>${esc(lbl)}</span></div>`)
+  const gradientColors = layerConfig.legend.map(([, hex]) => hex).join(', ');
+  const labelsHtml = layerConfig.legend
+    .map(([lbl]) => `<span>${esc(lbl)}</span>`)
     .join('');
 
   container.innerHTML = `
     <div class="legend-title">
-      <strong>${esc(layerConfig.label)}</strong>
+      <strong>${esc(layerConfig.icon || '')} ${esc(layerConfig.label)}</strong>
       <span class="muted small">${esc(layerConfig.unit)}</span>
     </div>
-    <div class="legend-stops">${stopsHtml}</div>
+    <div class="legend-bar" style="background: linear-gradient(90deg, ${gradientColors});"></div>
+    <div class="legend-labels">${labelsHtml}</div>
   `;
 }
 
 export function renderPointInspector(container, info) {
   if (!info) {
-    container.innerHTML = '<p class="muted">Clicca un punto qualsiasi sulla mappa, una stazione o una spiaggia per vedere dati triangolati, indice convettivo PRETEMP e meteogramma a 14 giorni.</p>';
+    container.innerHTML = '<p class="muted">Clicca un punto qualsiasi sulla mappa, una stazione, una spiaggia o un terremoto per vedere dati triangolati, onde, PRETEMP e meteogramma a 14 giorni.</p>';
     return;
   }
 
@@ -63,7 +65,7 @@ export function renderPointInspector(container, info) {
         <p class="muted small">Spread: ΔT ${multiModel.tempSpread}°C · ΔVento ${multiModel.windSpread} km/h</p>
       </div>
     `
-    : '<p class="muted small">Caricamento confronto multi-modello 14 giorni...</p>';
+    : '';
 
   const meteogramHtml = rawMultiModel
     ? `
@@ -96,7 +98,9 @@ export function renderPointInspector(container, info) {
       ` : ''}
       ${marine ? `
         <div class="marine-box">
-          <strong>Mare &amp; Onde:</strong> ${marine.waveHeightM} m · Periodo ${marine.wavePeriodS} s · Dir ${marine.waveDirDeg}°
+          <strong>🌊 Mare &amp; Onde (${esc(marine.douglas?.label || '')}):</strong><br/>
+          Altezza totale: <strong>${marine.waveHeightM} m</strong> · Swell: ${marine.swellWaveM} m · Onda viva: ${marine.windWaveM} m<br/>
+          Periodo: ${marine.wavePeriodS} s · Lunghezza d'onda: ~${marine.wavelengthM} m · Dir: ${esc(marine.waveCompass)} (${marine.waveDirDeg}°)
         </div>
       ` : ''}
       ${shelter ? `
@@ -192,7 +196,7 @@ export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
   container.innerHTML = `
     <div class="card">
       <h4>Spiagge più ridossate nell'ora selezionata</h4>
-      <p class="muted small">Calcolo geometrico deterministico basato su esposizione costiera, vento e moto ondoso.</p>
+      <p class="muted small">Calcolo basato su esposizione costiera, vento, altezza onda e swell.</p>
       <div class="scroll-list">
         ${sorted.map((item) => `
           <button class="list-item" data-id="${esc(item.id)}">
@@ -200,7 +204,7 @@ export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
               <strong>${esc(item.name)}</strong>
               <span class="pill ${esc(item.shelter.badgeClass)}">${item.shelter.score}/100</span>
             </div>
-            <p class="muted small">${esc(item.area)} · ${esc(item.shelter.status)} · Vento ${esc(item.weather?.windCompass || '—')} ${item.weather?.windSpeedKmh ?? '—'} km/h · Onda ${item.marine?.waveHeightM ?? '—'} m</p>
+            <p class="muted small">${esc(item.area)} · ${esc(item.shelter.status)} · Vento ${esc(item.weather?.windCompass || '—')} ${item.weather?.windSpeedKmh ?? '—'} km/h · Onda ${item.marine?.waveHeightM ?? '—'} m (${item.marine?.wavePeriodS ?? '—'}s)</p>
           </button>
         `).join('')}
       </div>
@@ -211,6 +215,43 @@ export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
     btn.addEventListener('click', () => {
       const found = sorted.find((b) => b.id === btn.dataset.id);
       if (found) onSelectBeach?.(found);
+    });
+  }
+}
+
+export function renderEarthquakesList(container, eqState, onSelectQuake) {
+  const features = eqState?.geojson?.features || [];
+  const tsunamiRisk = features.some((f) => f.properties.tsunamiWatch);
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h4>Sismicità Mediterraneo (Ultimi 7 giorni)</h4>
+        <span class="pill ${features.length ? 'info' : 'warn'}">${esc(eqState?.source || 'INGV')}</span>
+      </div>
+      ${tsunamiRisk ? '<div class="pill danger" style="margin-bottom:8px;">⚠️ Rilevato sisma M ≥ 5.5 nel bacino: monitorare comunicati maremoto</div>' : '<p class="muted small">Nessuna allerta maremoto per la Sardegna.</p>'}
+      <div class="scroll-list">
+        ${features.length === 0 ? '<p class="muted small">Nessun terremoto M ≥ 2.0 rilevato negli ultimi 7 giorni nell\'area o sorgente offline.</p>' : features.map((f) => {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          return `
+            <button class="list-item" data-lat="${lat}" data-lon="${lon}" data-id="${esc(p.id)}">
+              <div class="list-item-top">
+                <strong>M ${p.mag} · ${esc(p.place)}</strong>
+                <span class="pill ${esc(p.tone)}">${p.depthKm} km</span>
+              </div>
+              <p class="muted small">${esc(p.timeIso.replace('T', ' ').slice(0, 16))} UTC · ${esc(p.depthLabel)} · Distanza Sardegna: ${p.distSardegnaKm} km</p>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+
+  for (const btn of container.querySelectorAll('.list-item')) {
+    btn.addEventListener('click', () => {
+      const found = features.find((f) => f.properties.id === btn.dataset.id);
+      if (found) onSelectQuake?.(found);
     });
   }
 }
