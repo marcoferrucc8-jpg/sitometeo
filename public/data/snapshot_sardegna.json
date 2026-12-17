@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-17T07:00:00Z",
-  "mode": "baseline_fallback",
-  "note": "Snapshot di fallback offline per garantire funzionamento a 0 euro anche in caso di rate-limit API. Aggiornato automaticamente da GitHub Actions.",
+  "generated_at": "2026-12-17T10:58:40Z",
+  "mode": "open_meteo_non_commercial_snapshot",
+  "note": "Snapshot statico aggiornato automaticamente a costo zero.",
   "grid": {
     "lat_min": 38.5,
     "lat_max": 41.6,
@@ -10,13 +10,101 @@
     "step": 0.5
   },
   "sample_wind_field": [
-    { "lat": 39.2, "lon": 9.1, "u": 4.2, "v": -3.1, "temp": 15.2, "mslp": 1018.4, "precip": 0.0, "wave_h": 0.9, "wave_dir": 310, "wave_per": 5.8 },
-    { "lat": 39.2, "lon": 8.5, "u": 6.4, "v": -4.8, "temp": 14.8, "mslp": 1018.9, "precip": 0.0, "wave_h": 1.6, "wave_dir": 315, "wave_per": 6.5 },
-    { "lat": 39.9, "lon": 8.5, "u": 7.1, "v": -5.2, "temp": 14.1, "mslp": 1017.8, "precip": 0.2, "wave_h": 1.9, "wave_dir": 310, "wave_per": 7.0 },
-    { "lat": 40.6, "lon": 8.3, "u": 8.5, "v": -6.0, "temp": 13.7, "mslp": 1016.9, "precip": 0.4, "wave_h": 2.3, "wave_dir": 305, "wave_per": 7.5 },
-    { "lat": 41.2, "lon": 9.2, "u": 10.8, "v": -2.4, "temp": 13.2, "mslp": 1015.8, "precip": 0.1, "wave_h": 2.1, "wave_dir": 290, "wave_per": 6.8 },
-    { "lat": 40.9, "lon": 9.5, "u": 6.5, "v": -3.2, "temp": 14.5, "mslp": 1016.2, "precip": 0.0, "wave_h": 1.1, "wave_dir": 300, "wave_per": 5.2 },
-    { "lat": 40.0, "lon": 9.3, "u": 5.8, "v": -4.1, "temp": 7.4, "mslp": 1017.4, "precip": 0.6, "wave_h": 0.0, "wave_dir": 0, "wave_per": 0.0 },
-    { "lat": 39.9, "lon": 9.7, "u": 3.4, "v": -2.1, "temp": 15.0, "mslp": 1017.5, "precip": 0.0, "wave_h": 0.8, "wave_dir": 75, "wave_per": 4.9 }
+    {
+      "lat": 39.2,
+      "lon": 9.1,
+      "u": -3.98,
+      "v": 3.71,
+      "temp": 17.3,
+      "mslp": 1021.3,
+      "precip": 0.0,
+      "wave_h": 0.68,
+      "wave_dir": 150,
+      "wave_per": 4.2
+    },
+    {
+      "lat": 39.2,
+      "lon": 8.5,
+      "u": -3.31,
+      "v": 0.41,
+      "temp": 16.6,
+      "mslp": 1020.5,
+      "precip": 0.0,
+      "wave_h": 0.52,
+      "wave_dir": 146,
+      "wave_per": 3.7
+    },
+    {
+      "lat": 39.9,
+      "lon": 8.5,
+      "u": -4.5,
+      "v": 1.91,
+      "temp": 16.1,
+      "mslp": 1020.7,
+      "precip": 0.0,
+      "wave_h": 0.4,
+      "wave_dir": 130,
+      "wave_per": 2.7
+    },
+    {
+      "lat": 40.6,
+      "lon": 8.3,
+      "u": -0.41,
+      "v": -1.0,
+      "temp": 13.8,
+      "mslp": 1020.7,
+      "precip": 0.0,
+      "wave_h": 0.5,
+      "wave_dir": 186,
+      "wave_per": 3.5
+    },
+    {
+      "lat": 41.2,
+      "lon": 9.2,
+      "u": -1.51,
+      "v": -0.7,
+      "temp": 12.8,
+      "mslp": 1021.7,
+      "precip": 0.0,
+      "wave_h": 0.2,
+      "wave_dir": 151,
+      "wave_per": 3.6
+    },
+    {
+      "lat": 40.9,
+      "lon": 9.5,
+      "u": -0.1,
+      "v": 0.6,
+      "temp": 13.2,
+      "mslp": 1021.9,
+      "precip": 0.0,
+      "wave_h": 0.38,
+      "wave_dir": 138,
+      "wave_per": 3.1
+    },
+    {
+      "lat": 40.0,
+      "lon": 9.3,
+      "u": -1.21,
+      "v": 1.8,
+      "temp": 7.2,
+      "mslp": 1022.7,
+      "precip": 0.0,
+      "wave_h": 0.0,
+      "wave_dir": 0,
+      "wave_per": 0.0
+    },
+    {
+      "lat": 39.9,
+      "lon": 9.7,
+      "u": -1.0,
+      "v": 3.09,
+      "temp": 16.3,
+      "mslp": 1022.6,
+      "precip": 0.0,
+      "wave_h": 0.74,
+      "wave_dir": 161,
+      "wave_per": 4.0
+    }
   ]
 }
