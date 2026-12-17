@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T12:29:17Z",
+  "generated_at": "2026-12-17T17:25:17Z",
   "engine": "deterministic_rules_v1",
   "count": 25,
   "bulletins": [
@@ -7,251 +7,251 @@
       "id": "MZ01",
       "name": "Campidano di Cagliari & Golfo degli Angeli",
       "sector": "Sud",
-      "temp_c": 17.0,
-      "wind_kmh": 17.5,
+      "temp_c": 15.1,
+      "wind_kmh": 8.9,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "17.0°C, vento SE 17.5 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "15.1°C, vento SE 8.9 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ02",
       "name": "Sulcis-Iglesiente & Costa Sud-Ovest",
       "sector": "Sud-Ovest",
-      "temp_c": 17.6,
-      "wind_kmh": 15.3,
-      "wind_compass": "SE",
+      "temp_c": 14.3,
+      "wind_kmh": 10.3,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "17.6°C, vento SE 15.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "14.3°C, vento ESE 10.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ03",
       "name": "Medio Campidano & Marmilla",
       "sector": "Sud-Centro",
-      "temp_c": 15.6,
-      "wind_kmh": 15.1,
+      "temp_c": 13.1,
+      "wind_kmh": 8.4,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "15.6°C, vento SE 15.1 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.1°C, vento SE 8.4 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ04",
       "name": "Oristanese & Penisola del Sinis",
       "sector": "Ovest",
-      "temp_c": 17.4,
-      "wind_kmh": 23.0,
-      "wind_compass": "SE",
+      "temp_c": 14.9,
+      "wind_kmh": 13.6,
+      "wind_compass": "SSE",
       "precip_mm": 0.0,
-      "bulletin": "17.4°C, vento SE 23.0 km/h, pioggia 0.0 mm/h. Vento di caduta sottovento (Föhn da SE)."
+      "bulletin": "14.9°C, vento SSE 13.6 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ05",
       "name": "Planargia & Montiferru",
       "sector": "Centro-Ovest",
-      "temp_c": 16.3,
-      "wind_kmh": 16.5,
+      "temp_c": 13.8,
+      "wind_kmh": 10.0,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "16.3°C, vento SE 16.5 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.8°C, vento SE 10.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ06",
       "name": "Marghine & Goceano",
       "sector": "Centro-Nord",
-      "temp_c": 14.2,
-      "wind_kmh": 10.3,
+      "temp_c": 11.9,
+      "wind_kmh": 6.8,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "14.2°C, vento SE 10.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "11.9°C, vento SE 6.8 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ07",
       "name": "Logudoro & Monte Acuto",
       "sector": "Nord-Interno",
-      "temp_c": 14.2,
-      "wind_kmh": 7.4,
-      "wind_compass": "SE",
+      "temp_c": 12.6,
+      "wind_kmh": 7.1,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.2°C, vento SE 7.4 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "12.6°C, vento ESE 7.1 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ08",
       "name": "Nurra & Riviera del Corallo (Alghero)",
       "sector": "Nord-Ovest",
-      "temp_c": 16.0,
-      "wind_kmh": 4.3,
-      "wind_compass": "ENE",
+      "temp_c": 12.7,
+      "wind_kmh": 3.7,
+      "wind_compass": "E",
       "precip_mm": 0.0,
-      "bulletin": "16.0°C, vento ENE 4.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "12.7°C, vento E 3.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ09",
       "name": "Sassarese & Golfo dell'Asinara Occidentale",
       "sector": "Nord-Ovest",
-      "temp_c": 15.6,
-      "wind_kmh": 5.2,
-      "wind_compass": "E",
+      "temp_c": 12.8,
+      "wind_kmh": 4.7,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "15.6°C, vento E 5.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "12.8°C, vento ESE 4.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ10",
       "name": "Anglona & Bassa Valle del Coghinas",
       "sector": "Nord",
-      "temp_c": 14.6,
-      "wind_kmh": 6.7,
+      "temp_c": 13.2,
+      "wind_kmh": 8.0,
       "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.6°C, vento ESE 6.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.2°C, vento ESE 8.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ11",
       "name": "Gallura Costiera Nord & Bocche di Bonifacio",
       "sector": "Nord-Est",
       "temp_c": 13.8,
-      "wind_kmh": 8.4,
-      "wind_compass": "E",
+      "wind_kmh": 11.6,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "13.8°C, vento E 8.4 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.8°C, vento ESE 11.6 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ12",
       "name": "Alta Gallura & Massiccio del Limbara",
       "sector": "Nord-Est Interno",
-      "temp_c": 14.3,
-      "wind_kmh": 5.8,
+      "temp_c": 13.5,
+      "wind_kmh": 8.9,
       "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.3°C, vento ESE 5.8 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.5°C, vento ESE 8.9 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ13",
       "name": "Gallura Orientale, Olbia & Costa Smeralda",
       "sector": "Nord-Est",
-      "temp_c": 14.8,
-      "wind_kmh": 1.9,
-      "wind_compass": "SSO",
+      "temp_c": 14.6,
+      "wind_kmh": 8.2,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.8°C, vento SSO 1.9 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "14.6°C, vento ESE 8.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ14",
       "name": "Baronia & Monte Albo",
       "sector": "Est",
-      "temp_c": 14.3,
-      "wind_kmh": 6.3,
-      "wind_compass": "SSE",
+      "temp_c": 12.9,
+      "wind_kmh": 6.0,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.3°C, vento SSE 6.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "12.9°C, vento ESE 6.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ15",
       "name": "Barbagia di Nuoro & Supramonte",
       "sector": "Centro-Est",
-      "temp_c": 12.5,
-      "wind_kmh": 9.3,
-      "wind_compass": "SSE",
+      "temp_c": 10.2,
+      "wind_kmh": 4.2,
+      "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "12.5°C, vento SSE 9.3 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "10.2°C, vento SE 4.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ16",
       "name": "Gennargentu & Barbagia di Ollolai",
       "sector": "Centro-Montagna",
-      "temp_c": 8.0,
-      "wind_kmh": 8.2,
-      "wind_compass": "SE",
+      "temp_c": 5.3,
+      "wind_kmh": 4.7,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "8.0°C, vento SE 8.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "5.3°C, vento ESE 4.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ17",
       "name": "Ogliastra Costiera (Tortolì - Baunei)",
       "sector": "Est",
-      "temp_c": 16.9,
-      "wind_kmh": 13.1,
-      "wind_compass": "SSE",
+      "temp_c": 14.2,
+      "wind_kmh": 2.9,
+      "wind_compass": "O",
       "precip_mm": 0.0,
-      "bulletin": "16.9°C, vento SSE 13.1 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "14.2°C, vento O 2.9 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ18",
       "name": "Ogliastra Interna & Tacchi",
       "sector": "Centro-Est",
-      "temp_c": 13.3,
-      "wind_kmh": 11.0,
+      "temp_c": 10.7,
+      "wind_kmh": 2.0,
       "wind_compass": "SSE",
       "precip_mm": 0.0,
-      "bulletin": "13.3°C, vento SSE 11.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "10.7°C, vento SSE 2.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ19",
       "name": "Mandrolisai & Barigadu",
       "sector": "Centro",
-      "temp_c": 11.5,
-      "wind_kmh": 10.5,
+      "temp_c": 9.0,
+      "wind_kmh": 5.7,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "11.5°C, vento SE 10.5 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "9.0°C, vento SE 5.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ20",
       "name": "Sarcidano & Barbagia di Seùlo",
       "sector": "Centro-Sud",
-      "temp_c": 12.2,
-      "wind_kmh": 11.4,
+      "temp_c": 9.8,
+      "wind_kmh": 5.7,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "12.2°C, vento SE 11.4 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "9.8°C, vento SE 5.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ21",
       "name": "Trexenta & Parteolla",
       "sector": "Sud-Interno",
-      "temp_c": 15.6,
-      "wind_kmh": 15.1,
+      "temp_c": 13.4,
+      "wind_kmh": 7.7,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "15.6°C, vento SE 15.1 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.4°C, vento SE 7.7 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ22",
       "name": "Gerrei & Salto di Quirra",
       "sector": "Sud-Est Interno",
-      "temp_c": 14.4,
-      "wind_kmh": 12.9,
+      "temp_c": 12.0,
+      "wind_kmh": 5.5,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "14.4°C, vento SE 12.9 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "12.0°C, vento SE 5.5 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ23",
       "name": "Sarrabus & Costa Rei",
       "sector": "Sud-Est",
-      "temp_c": 15.3,
-      "wind_kmh": 13.8,
+      "temp_c": 13.0,
+      "wind_kmh": 6.2,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "15.3°C, vento SE 13.8 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.0°C, vento SE 6.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ24",
       "name": "Sette Fratelli & Basso Flumendosa",
       "sector": "Sud-Est",
-      "temp_c": 15.9,
-      "wind_kmh": 15.2,
+      "temp_c": 13.8,
+      "wind_kmh": 7.4,
       "wind_compass": "SE",
       "precip_mm": 0.0,
-      "bulletin": "15.9°C, vento SE 15.2 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.8°C, vento SE 7.4 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     },
     {
       "id": "MZ25",
       "name": "Arcipelago della Maddalena & Caprera",
       "sector": "Estremo Nord-Est",
-      "temp_c": 14.2,
-      "wind_kmh": 5.6,
-      "wind_compass": "E",
+      "temp_c": 13.9,
+      "wind_kmh": 10.0,
+      "wind_compass": "ESE",
       "precip_mm": 0.0,
-      "bulletin": "14.2°C, vento E 5.6 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
+      "bulletin": "13.9°C, vento ESE 10.0 km/h, pioggia 0.0 mm/h. Condizioni regolari sul settore."
     }
   ]
 }
