@@ -101,8 +101,9 @@ export function buildGridPoints(scope = 'sardegna') {
     return points;
   }
 
-  for (let lat = 38.6; lat <= 41.4; lat += 0.7) {
-    for (let lon = 8.0; lon <= 10.1; lon += 0.7) {
+  // Griglia più fitta per ridurre l'area di interpolazione tra punti lontani.
+  for (let lat = 38.6; lat <= 41.4; lat += 0.35) {
+    for (let lon = 8.0; lon <= 10.1; lon += 0.35) {
       points.push({ lat: Number(lat.toFixed(2)), lon: Number(lon.toFixed(2)) });
     }
   }

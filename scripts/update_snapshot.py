@@ -51,8 +51,8 @@ def build_scope_points(scope: str) -> list[tuple[float, float]]:
         lon = 8.0
         while lon <= 10.11:
             pts.append((round(lat, 2), round(lon, 2)))
-            lon += 0.7
-        lat += 0.7
+            lon += 0.35
+        lat += 0.35
     return pts
 
 

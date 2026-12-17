@@ -154,7 +154,9 @@ export class MapController {
     this.map.once('style.load', () => {
       this.reapplyAllCustomLayers();
     });
-    this.map.setStyle(this.getBasemapStyle(key));
+    // Replacing a vector style with the custom raster style can fail during
+    // MapLibre's incremental style diff; force a clean style reload instead.
+    this.map.setStyle(this.getBasemapStyle(key), { diff: false });
   }
 
   reapplyAllCustomLayers() {

@@ -228,7 +228,8 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   for (let i = 0; i < extracted.length; i++) {
     const c = extracted[i];
     const dLat = c.lat - lat;
-    const dLon = c.lon - lon;
+    // Un grado di longitudine si restringe con la latitudine.
+    const dLon = (c.lon - lon) * Math.cos((lat * DEG_TO_RAD));
     const d2 = dLat * dLat + dLon * dLon;
     const w = d2 < 1e-6 ? 1e6 : 1 / d2;
 
@@ -327,7 +328,9 @@ export function sampleMarineAtPoint(marineGridOrExtracted, lat, lon, timeIndex =
   let bestD2 = Infinity;
   for (let i = 0; i < list.length; i++) {
     const pt = list[i];
-    const d2 = (pt.lat - lat) ** 2 + (pt.lon - lon) ** 2;
+    const dLat = pt.lat - lat;
+    const dLon = (pt.lon - lon) * Math.cos(lat * DEG_TO_RAD);
+    const d2 = dLat ** 2 + dLon ** 2;
     if (d2 < bestD2) {
       bestD2 = d2;
       nearest = pt;
