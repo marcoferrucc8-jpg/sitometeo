@@ -32,7 +32,9 @@ function classifyEarthquake(mag, depthKm, distSardegnaKm) {
     tone = 'info';
   }
 
-  const tsunamiWatch = mag >= 5.5 && distSardegnaKm < 1200;
+  // Un sisma profondo (oltre ~100 km) non muove il fondale marino abbastanza da
+  // generare uno tsunami: la vecchia regola segnalava anche quelli.
+  const tsunamiWatch = mag >= 5.5 && depthKm < 100 && distSardegnaKm < 1200;
   const depthLabel = depthKm < 15 ? 'Superficiale' : depthKm < 60 ? 'Intermedio' : 'Profondo';
   return { severity, tone, tsunamiWatch, depthLabel };
 }

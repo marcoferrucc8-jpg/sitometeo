@@ -122,7 +122,7 @@ export async function fetchGridField(scope = 'sardegna') {
     if (ciRes.ok) {
       const ciData = await ciRes.json();
       const ageHours = ciData?.generated_at ? (Date.now() - Date.parse(ciData.generated_at)) / 3600000 : 999;
-      if (Array.isArray(ciData?.grid) && ciData.grid.length === pts.length && ageHours < 10) {
+      if (Array.isArray(ciData?.grid) && ciData.grid.length === pts.length && ageHours < (scope === 'europa' ? 16 : 10)) {
         return { grid: ciData.grid, source: 'ci_multimodel_snapshot' };
       }
     }

@@ -4,8 +4,38 @@
  * il trascinamento della mappa.
  */
 
+import { parseRomeTime } from './time-utils.js';
+
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+
+// Direzioni sia in italiano (O = Ovest) sia in inglese (W): i dati delle
+// micro-zone usano le sigle inglesi, il motore stampa quelle italiane.
+const COMPASS_DEG = {
+  N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5,
+  S: 180, SSW: 202.5, SSO: 202.5, SW: 225, SO: 225, WSW: 247.5, OSO: 247.5,
+  W: 270, O: 270, WNW: 292.5, ONO: 292.5, NW: 315, NO: 315, NNW: 337.5, NNO: 337.5
+};
+
+/** Vero se il vento (gradi, direzione di provenienza) cade nel settore della sigla. */
+export function windMatchesLabel(windDirDeg, label, toleranceDeg = 30) {
+  const target = COMPASS_DEG[String(label ?? '').trim().toUpperCase()];
+  if (target === undefined || windDirDeg === null || windDirDeg === undefined) return false;
+  return angleDiffDeg(windDirDeg, target) <= toleranceDeg;
+}
+
+function inSector(deg, from, to) {
+  return deg !== null && deg !== undefined && deg >= from && deg <= to;
+}
+
+/** Umidita' relativa (%) da temperatura e punto di rugiada (formula di Magnus). */
+function relativeHumidity(tempC, dewC) {
+  if (tempC === null || dewC === null || tempC === undefined || dewC === undefined) return null;
+  const a = 17.625;
+  const b = 243.04;
+  const rh = 100 * Math.exp((a * dewC) / (b + dewC) - (a * tempC) / (b + tempC));
+  return Math.max(0, Math.min(100, rh));
+}
 
 const MODEL_META = [
   { id: 'ecmwf_ifs025', short: 'ecmwf', name: 'ECMWF IFS', weight: 1 },
@@ -42,16 +72,16 @@ export function angleDiffDeg(a, b) {
  */
 export function getDouglasSeaScale(waveHeightM) {
   const h = Number(waveHeightM || 0);
-  if (h < 0.05) return { degree: 0, label: 'Calmo (forza 0)' };
-  if (h < 0.1) return { degree: 1, label: 'Quasi calmo (forza 1)' };
-  if (h < 0.5) return { degree: 2, label: 'Poco mosso (forza 2)' };
-  if (h < 1.25) return { degree: 3, label: 'Mosso (forza 3)' };
-  if (h < 2.5) return { degree: 4, label: 'Molto mosso (forza 4)' };
-  if (h < 4.0) return { degree: 5, label: 'Agitato (forza 5)' };
-  if (h < 6.0) return { degree: 6, label: 'Molto agitato (forza 6)' };
-  if (h < 9.0) return { degree: 7, label: 'Grosso (forza 7)' };
-  if (h < 14.0) return { degree: 8, label: 'Molto grosso (forza 8)' };
-  return { degree: 9, label: 'Tempestoso (forza 9)' };
+  if (h < 0.05) return { degree: 0, label: 'Calmo (grado 0)' };
+  if (h < 0.1) return { degree: 1, label: 'Quasi calmo (grado 1)' };
+  if (h < 0.5) return { degree: 2, label: 'Poco mosso (grado 2)' };
+  if (h < 1.25) return { degree: 3, label: 'Mosso (grado 3)' };
+  if (h < 2.5) return { degree: 4, label: 'Molto mosso (grado 4)' };
+  if (h < 4.0) return { degree: 5, label: 'Agitato (grado 5)' };
+  if (h < 6.0) return { degree: 6, label: 'Molto agitato (grado 6)' };
+  if (h < 9.0) return { degree: 7, label: 'Grosso (grado 7)' };
+  if (h < 14.0) return { degree: 8, label: 'Molto grosso (grado 8)' };
+  return { degree: 9, label: 'Tempestoso (grado 9)' };
 }
 
 function hasModelColumns(h) {
@@ -105,7 +135,8 @@ export function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensu
       cape: 0,
       liftedIndex: 2,
       shearMs: 4,
-      convectiveLevel: 0
+      convectiveLevel: 0,
+      rhPct: null
     };
   }
 
@@ -176,6 +207,8 @@ export function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensu
   const cloudPct = collect('cloud_cover') ?? 20;
   const cape = collect('cape', 'max') ?? 0;
   const liftedIndex = collect('lifted_index', 'min') ?? 3;
+  const dewPointC = collect('dew_point_2m');
+  const rhPct = relativeHumidity(collect('temperature_2m'), dewPointC);
 
   let convectiveLevel = 0;
   if (cape >= 150 || liftedIndex <= -0.5) {
@@ -201,7 +234,8 @@ export function extractCellAtTime(cell, timeIndex, triangulationMode = 'consensu
     cape,
     liftedIndex,
     shearMs,
-    convectiveLevel
+    convectiveLevel,
+    rhPct
   };
 }
 
@@ -243,9 +277,14 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
   const localSpacingDeg = neighbours.length > 1 ? Math.sqrt(neighbours[1].d2) : 0;
   const maxDistanceDeg = Math.max(0.35, localSpacingDeg * 1.15);
   if (!neighbours.length || neighbours[0].d2 > maxDistanceDeg ** 2) return null;
-  if (neighbours[0].d2 < 1e-10) return { ...neighbours[0].point, coverageDistanceKm: 0 };
+  // Nessuna scorciatoia per il punto esattamente sulla griglia: la vecchia
+  // versione restituiva la cella grezza, senza windCompass e con valori non
+  // arrotondati, e ui.js mostrava "undefined km/h". Il peso 1/max(d2,1e-8)
+  // fa gia' prevalere quel punto.
 
   let weightSum = 0;
+  let rhSum = 0;
+  let rhWeight = 0;
   let uSum = 0;
   let vSum = 0;
   let tempSum = 0;
@@ -273,6 +312,10 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
     liSum += w * c.liftedIndex;
     shearSum += w * c.shearMs;
     convSum += w * c.convectiveLevel;
+    if (c.rhPct !== null && c.rhPct !== undefined) {
+      rhSum += w * c.rhPct;
+      rhWeight += w;
+    }
   }
 
   if (weightSum === 0) return null;
@@ -295,6 +338,7 @@ export function sampleExtractedGridAtPoint(extracted, lat, lon) {
     liftedIndex: Number((liSum / weightSum).toFixed(1)),
     shearMs: Number((shearSum / weightSum).toFixed(1)),
     convectiveLevel: Number((convSum / weightSum).toFixed(2)),
+    rhPct: rhWeight > 0 ? Math.round(rhSum / rhWeight) : null,
     coverageDistanceKm: Number((Math.sqrt(neighbours[0].d2) * 111).toFixed(1))
   };
 }
@@ -311,11 +355,11 @@ export function preExtractMarineGrid(marineGrid, timeIndex = 0, targetTime = nul
       const h = pt.hourly;
       let idx = Math.min(Math.max(0, timeIndex), (h.time?.length || 1) - 1);
       if (targetTime && Array.isArray(h.time)) {
-        const targetMs = Date.parse(targetTime);
+        const targetMs = parseRomeTime(targetTime);
         if (Number.isFinite(targetMs)) {
           let best = Infinity;
           h.time.forEach((time, i) => {
-            const diff = Math.abs(Date.parse(time) - targetMs);
+            const diff = Math.abs(parseRomeTime(time) - targetMs);
             if (diff < best) { best = diff; idx = i; }
           });
         }
@@ -454,6 +498,48 @@ export function computeBeachShelterIndex(beachProps, weather, marine) {
   };
 }
 
+// Il riepilogo della settimana 2 non dipende dall'ora scelta nello slider ma dal
+// momento attuale: si calcola una volta per griglia e per ora, non a ogni tick.
+const week2Cache = new WeakMap();
+
+function computeWeek2Summary(grid) {
+  const bucket = Math.floor(Date.now() / 3600000);
+  const cached = week2Cache.get(grid);
+  if (cached && cached.bucket === bucket) return cached.result;
+
+  let result = { summary: 'Nessuna anomalia severa rilevata tra +7 e +14 giorni.', tone: 'good' };
+  if (grid && grid.length > 0 && grid[0].hourly?.time?.length > 10) {
+    const times = grid[0].hourly.time;
+    const week2ThresholdMs = Date.now() + 7 * 86400000;
+    let w2MaxGust = 0;
+    let w2MaxRain = 0;
+    let w2MinMslp = 1040;
+    let w2MaxConv = 0;
+    let w2PeakTime = '';
+
+    for (let t = 0; t < times.length; t++) {
+      const ms = parseRomeTime(times[t]);
+      if (Number.isNaN(ms) || ms < week2ThresholdMs) continue;
+      for (let g = 0; g < grid.length; g += 2) {
+        const c = extractCellAtTime(grid[g], t, 'worst_case');
+        if (c.precipMm > w2MaxRain) { w2MaxRain = c.precipMm; w2PeakTime = times[t]; }
+        if (c.windGustKmh > w2MaxGust) w2MaxGust = c.windGustKmh;
+        if (c.mslpHpa < w2MinMslp) w2MinMslp = c.mslpHpa;
+        if (c.convectiveLevel > w2MaxConv) w2MaxConv = c.convectiveLevel;
+      }
+    }
+
+    if (w2MaxRain >= 6 || w2MaxConv >= 1.6 || w2MinMslp <= 998 || w2MaxGust >= 75) {
+      result = {
+        summary: `Segnale severo tra 7–14g (${w2PeakTime.slice(0, 10)}): picchi fino a ${w2MaxRain.toFixed(1)} mm/h, raffiche ${Math.round(w2MaxGust)} km/h, min ${Math.round(w2MinMslp)} hPa.`,
+        tone: 'warn'
+      };
+    }
+  }
+  if (grid && typeof grid === 'object') week2Cache.set(grid, { bucket, result });
+  return result;
+}
+
 export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 'consensus') {
   const extracted = preExtractGrid(grid, timeIndex, triangulationMode);
   if (!extracted.length) return null;
@@ -466,7 +552,12 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
   const boccheSpeed = bocche?.windSpeedKmh ?? 0;
   const nwSpeed = nw?.windSpeedKmh ?? 1;
   const venturiRatio = Number((boccheSpeed / Math.max(5, nwSpeed)).toFixed(2));
-  const venturiActive = boccheSpeed >= 30 && (bocche?.windDirDeg >= 240 || bocche?.windDirDeg <= 100);
+  // Lo stretto e' orientato circa Ovest-Est: l'incanalamento (Venturi) avviene con
+  // vento lungo l'asse, cioe' da O/NO (Ponente, Maestrale) o da ENE/SE (Levante,
+  // Scirocco). La vecchia regola includeva anche N e NNE, che attraversano lo
+  // stretto di traverso.
+  const boccheDir = bocche?.windDirDeg;
+  const venturiActive = boccheSpeed >= 30 && (inSector(boccheDir, 245, 340) || inSector(boccheDir, 60, 140));
 
   let stauFoehnLabel = 'Assente / Flusso debole';
   let stauFoehnLevel = 'ok';
@@ -475,20 +566,31 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
     const isEasterly = ne.windDirDeg >= 55 && ne.windDirDeg <= 155 && ne.windSpeedKmh >= 20;
     if (isWesterly) {
       const tempDelta = Number((south.tempC - nw.tempC).toFixed(1));
-      stauFoehnLabel = tempDelta >= 2.0
-        ? `Maestrale: Stau ad Ovest, Föhn caldo (+${tempDelta}°C) su Campidano/SE`
-        : 'Flusso da NO: Stau moderato sui rilievi occidentali';
-      stauFoehnLevel = tempDelta >= 3.0 ? 'warn' : 'info';
+      // Il solo divario di temperatura includeva la normale differenza di
+      // latitudine tra Nord-Ovest e Cagliari: il Föhn si riconosce se sottovento
+      // l'aria e' anche piu' secca (umidita' relativa piu' bassa).
+      const rhDrop = nw.rhPct !== null && nw.rhPct !== undefined && south.rhPct !== null && south.rhPct !== undefined
+        ? nw.rhPct - south.rhPct : null;
+      const foehnLikely = tempDelta >= 2.0 && rhDrop !== null && rhDrop >= 10;
+      if (foehnLikely) {
+        stauFoehnLabel = `Maestrale: Stau ad Ovest, Föhn sottovento (+${tempDelta}°C, umidità −${Math.round(rhDrop)} punti) su Campidano/SE`;
+      } else if (tempDelta >= 2.0 && rhDrop === null) {
+        stauFoehnLabel = `Flusso da NO: Stau moderato a Ovest (sottovento +${tempDelta}°C, umidità non disponibile: Föhn non verificabile)`;
+      } else {
+        stauFoehnLabel = 'Flusso da NO: Stau moderato sui rilievi occidentali';
+      }
+      stauFoehnLevel = foehnLikely && tempDelta >= 3.0 ? 'warn' : 'info';
     } else if (isEasterly) {
       stauFoehnLabel = 'Scirocco/Levante: Stau orografico su Ogliastra e Sarrabus';
       stauFoehnLevel = (ne.precipMm > 0.5 || central?.precipMm > 0.5) ? 'warn' : 'info';
     }
   }
 
-  let calimaLevel = 'Basso';
+  // Indizio, non misura: il motore non ha dati sulle polveri, usa solo il flusso da Sud.
+  let calimaLevel = 'Nessun flusso da Sud';
   let calimaTone = 'ok';
   if (south && south.windDirDeg >= 130 && south.windDirDeg <= 220 && south.tempC >= 20 && south.mslpHpa >= 1012) {
-    calimaLevel = south.windSpeedKmh >= 22 ? 'Elevato (richiamo sahariano)' : 'Moderato (flusso da Sud)';
+    calimaLevel = south.windSpeedKmh >= 22 ? 'Flusso da Sud intenso (possibile polvere sahariana)' : 'Flusso da Sud moderato (polvere possibile)';
     calimaTone = south.windSpeedKmh >= 22 ? 'warn' : 'info';
   }
 
@@ -535,35 +637,7 @@ export function computeSardiniaIndices(grid, timeIndex = 0, triangulationMode = 
     cycloneTone = 'warn';
   }
 
-  // Scansione precisa basata su timestamp reale per la Settimana 2 (+7..14 giorni)
-  let week2Summary = 'Nessuna anomalia severa rilevata tra +7 e +14 giorni.';
-  let week2Tone = 'good';
-  if (grid && grid.length > 0 && grid[0].hourly?.time?.length > 10) {
-    const times = grid[0].hourly.time;
-    const week2ThresholdMs = Date.now() + 7 * 86400000;
-    let w2MaxGust = 0;
-    let w2MaxRain = 0;
-    let w2MinMslp = 1040;
-    let w2MaxConv = 0;
-    let w2PeakTime = '';
-
-    for (let t = 0; t < times.length; t++) {
-      const ms = Date.parse(times[t]);
-      if (Number.isNaN(ms) || ms < week2ThresholdMs) continue;
-      for (let g = 0; g < grid.length; g += 2) {
-        const c = extractCellAtTime(grid[g], t, 'worst_case');
-        if (c.precipMm > w2MaxRain) { w2MaxRain = c.precipMm; w2PeakTime = times[t]; }
-        if (c.windGustKmh > w2MaxGust) w2MaxGust = c.windGustKmh;
-        if (c.mslpHpa < w2MinMslp) w2MinMslp = c.mslpHpa;
-        if (c.convectiveLevel > w2MaxConv) w2MaxConv = c.convectiveLevel;
-      }
-    }
-
-    if (w2MaxRain >= 6 || w2MaxConv >= 1.6 || w2MinMslp <= 998 || w2MaxGust >= 75) {
-      week2Summary = `Segnale severo tra 7–14g (${w2PeakTime.slice(0, 10)}): picchi fino a ${w2MaxRain.toFixed(1)} mm/h, raffiche ${Math.round(w2MaxGust)} km/h, min ${Math.round(w2MinMslp)} hPa.`;
-      week2Tone = 'warn';
-    }
-  }
+  const { summary: week2Summary, tone: week2Tone } = computeWeek2Summary(grid);
 
   let hydroStatus = `Stabile (${maxPrecip.toFixed(1)} mm/h)`;
   let hydroTone = 'good';
@@ -653,12 +727,16 @@ export function generateMicrozoneBulletins(microzonesGeoJson, grid, timeIndex = 
     }
 
     let localNote = 'Condizioni regolari sul settore.';
-    const isStau = sample.windCompass.includes(p.stau_wind) && sample.windSpeedKmh >= 18;
-    const isFoehn = sample.windCompass.includes(p.foehn_wind) && sample.windSpeedKmh >= 20;
+    // Confronto per gradi (settore +-30°): le sigle delle micro-zone sono inglesi
+    // (W, NW) e il vecchio confronto "contiene la lettera" con le sigle italiane
+    // (O, NO) non trovava mai Ovest e Nord-Ovest, ne' distingueva E da NE/SE.
+    const isStau = windMatchesLabel(sample.windDirDeg, p.stau_wind) && sample.windSpeedKmh >= 18;
+    const isFoehn = windMatchesLabel(sample.windDirDeg, p.foehn_wind) && sample.windSpeedKmh >= 20;
 
     if (sample.convectiveLevel >= 1.6) {
-      localNote = `Rischio temporali forti/supercelle (CAPE ${sample.cape}, Shear ${sample.shearMs} m/s).`;
-    } else if (p.orography === 'stretto_venturi' && sample.windSpeedKmh >= 22) {
+      localNote = `Segnale di temporali forti possibili (CAPE ${sample.cape}, shear stimato ${sample.shearMs} m/s).`;
+    } else if (p.orography === 'stretto_venturi' && sample.windSpeedKmh >= 22
+      && (inSector(sample.windDirDeg, 245, 340) || inSector(sample.windDirDeg, 60, 140))) {
       localNote = 'Effetto Venturi sulle Bocche: raffiche accentuate.';
     } else if (isStau) {
       localNote = `Vento da ${sample.windCompass} in sollevamento orografico (Stau).`;

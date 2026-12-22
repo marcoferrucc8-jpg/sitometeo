@@ -20,6 +20,21 @@ OUT_PATH = ROOT / "public" / "data" / "bulletins_25.json"
 DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"]
 
 
+# Sigle italiane (O = Ovest) e inglesi (W): le micro-zone usano quelle inglesi.
+LABEL_DEG = {
+    "N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
+    "S": 180, "SSW": 202.5, "SSO": 202.5, "SW": 225, "SO": 225, "WSW": 247.5, "OSO": 247.5,
+    "W": 270, "O": 270, "WNW": 292.5, "ONO": 292.5, "NW": 315, "NO": 315, "NNW": 337.5, "NNO": 337.5,
+}
+
+
+def wind_matches(from_deg: float, label: str, tolerance: float = 30.0) -> bool:
+    target = LABEL_DEG.get(str(label or "").strip().upper())
+    if target is None:
+        return False
+    return abs((from_deg - target + 540.0) % 360.0 - 180.0) <= tolerance
+
+
 def deg_to_compass(deg: float) -> str:
     return DIRS[round(((deg % 360) / 22.5)) % 16]
 
@@ -44,6 +59,7 @@ def sample_idw(cells: list[dict], lat: float, lon: float) -> dict:
         "temp_c": round(t_sum / w_sum, 1),
         "wind_kmh": round(speed, 1),
         "wind_compass": deg_to_compass(from_deg),
+        "wind_from_deg": round(from_deg),
         "precip_mm": round(p_sum / w_sum, 2),
     }
 
@@ -60,11 +76,13 @@ def main() -> int:
         s = sample_idw(cells, lat, lon)
 
         note = "Condizioni regolari sul settore."
-        if props.get("orography") == "stretto_venturi" and s["wind_kmh"] >= 22:
+        deg = s["wind_from_deg"]
+        along_strait = 245 <= deg <= 340 or 60 <= deg <= 140
+        if props.get("orography") == "stretto_venturi" and s["wind_kmh"] >= 22 and along_strait:
             note = "Effetto Venturi sulle Bocche di Bonifacio con raffiche accentuate."
-        elif props.get("stau_wind", "") in s["wind_compass"] and s["wind_kmh"] >= 18:
+        elif wind_matches(deg, props.get("stau_wind")) and s["wind_kmh"] >= 18:
             note = f"Flusso da {s['wind_compass']} con sollevamento orografico (Stau)."
-        elif props.get("foehn_wind", "") in s["wind_compass"] and s["wind_kmh"] >= 20:
+        elif wind_matches(deg, props.get("foehn_wind")) and s["wind_kmh"] >= 20:
             note = f"Vento di caduta sottovento (Föhn da {s['wind_compass']})."
 
         bulletins.append(

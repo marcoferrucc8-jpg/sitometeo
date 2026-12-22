@@ -191,6 +191,21 @@ export class MapController {
     this.map.setStyle(this.getBasemapStyle(key), { diff: false });
   }
 
+  /**
+   * Lo stile e' pronto per aggiungere sorgenti/layer appena il suo JSON e' stato
+   * letto. Non si usa map.isStyleLoaded(): resta false finche' tutte le tile
+   * raster sono scaricate, quindi dopo un cambio mappa (evento style.load) i
+   * livelli custom non venivano ridisegnati fino al cambio d'ora successivo.
+   */
+  styleReady() {
+    if (!this.map) return false;
+    try {
+      return !!this.map.getStyle();
+    } catch {
+      return false;
+    }
+  }
+
   reapplyAllCustomLayers() {
     if (this.radarUrl) {
       this.setRadarLayer(this.radarUrl, this.layerVis['rainviewer-layer']);
@@ -208,7 +223,7 @@ export class MapController {
       earthquakes: earthquakes ?? this.geoData.earthquakes
     };
 
-    if (!this.map || !this.map.isStyleLoaded()) return;
+    if (!this.styleReady()) return;
 
     if (this.geoData.microzones) {
       this.ensureSource('microzones', this.geoData.microzones);
@@ -255,7 +270,7 @@ export class MapController {
             'text-field': ['concat',
               ['to-string', ['coalesce', ['get', 'forecastWindKmh'], '—']], ' km/h · ',
               ['to-string', ['coalesce', ['get', 'forecastRainMmH'], '—']], ' mm/h'],
-            'text-font': ['Open Sans Regular'],
+            'text-font': ['Noto Sans Regular'],
             'text-size': 11,
             'text-offset': [0, 1.65],
             'text-anchor': 'top',
@@ -345,7 +360,7 @@ export class MapController {
           layout: {
             visibility: this.layerVis['earthquakes-layer'] ? 'visible' : 'none',
             'text-field': ['get', 'point_count_abbreviated'],
-            'text-font': ['Open Sans Bold'],
+            'text-font': ['Noto Sans Bold'],
             'text-size': 12
           },
           paint: { 'text-color': '#111827' }
@@ -438,6 +453,14 @@ export class MapController {
     this.layerVis['rainviewer-layer'] = visible;
     if (tileUrl) this.radarUrl = tileUrl;
     if (!this.map || !this.radarUrl) return;
+
+    // Il radar ha un nuovo fotogramma ogni ~10 minuti: se l'URL e' cambiato
+    // (riattivazione dopo ore), si ricrea la sorgente invece di mostrare quello vecchio.
+    if (this.map.getSource('rainviewer') && this.radarSourceUrl && this.radarSourceUrl !== this.radarUrl) {
+      if (this.map.getLayer('rainviewer-layer')) this.map.removeLayer('rainviewer-layer');
+      this.map.removeSource('rainviewer');
+    }
+    this.radarSourceUrl = this.radarUrl;
 
     if (!this.map.getSource('rainviewer')) {
       this.map.addSource('rainviewer', {

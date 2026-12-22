@@ -18,6 +18,7 @@ import {
   generateMicrozoneBulletins
 } from './meteo-engine.js';
 import { MapController } from './map-controller.js';
+import { parseRomeTime, nearestTimeIndexMs } from './time-utils.js';
 import {
   renderLegend,
   renderPointInspector,
@@ -45,8 +46,14 @@ const state = {
   webcams: [],
   earthquakes: { source: 'Caricamento...', geojson: { type: 'FeatureCollection', features: [] } },
   playing: false,
-  playTimer: null
+  playTimer: null,
+  staticPanelsRendered: false,
+  lastInspect: null,
+  refreshQueued: false
 };
+
+let inspectToken = 0;
+let reinspectTimer = null;
 
 const els = {
   statusBadge: document.getElementById('data-status-badge'),
@@ -191,18 +198,11 @@ function initTimelineFromGrid(grid, preferredTime = null) {
   const times = grid?.[0]?.hourly?.time;
   if (Array.isArray(times) && times.length > 0) {
     state.times = times;
-    const preferredMs = preferredTime ? Date.parse(preferredTime) : NaN;
+    // Gli orari Open-Meteo sono ora di Roma senza offset: vanno letti come tali,
+    // altrimenti "Adesso" slitta per chi guarda il sito da un altro fuso.
+    const preferredMs = preferredTime ? parseRomeTime(preferredTime) : NaN;
     const targetMs = Number.isFinite(preferredMs) ? preferredMs : Date.now();
-    let bestIdx = 0;
-    let bestDiff = Infinity;
-    times.forEach((t, idx) => {
-      const ms = Date.parse(t);
-      if (!Number.isNaN(ms) && Math.abs(ms - targetMs) < bestDiff) {
-        bestDiff = Math.abs(ms - targetMs);
-        bestIdx = idx;
-      }
-    });
-    state.timeIndex = bestIdx;
+    state.timeIndex = Math.max(0, nearestTimeIndexMs(times, targetMs));
     els.timeSlider.min = '0';
     els.timeSlider.max = String(times.length - 1);
     els.timeSlider.value = String(state.timeIndex);
@@ -225,7 +225,7 @@ function updateTimeDisplay() {
     els.timeTag.textContent = 'Snapshot';
     return;
   }
-  const slotMs = Date.parse(label);
+  const slotMs = parseRomeTime(label);
   if (!Number.isNaN(slotMs)) {
     const diffH = (slotMs - Date.now()) / 3600000;
     if (diffH < -1.5) els.timeTag.textContent = 'Storico';
@@ -237,18 +237,36 @@ function updateTimeDisplay() {
 
 function nearestTimeIndex(times, preferredTime) {
   if (!Array.isArray(times) || !times.length || !preferredTime) return 0;
-  const targetMs = Date.parse(preferredTime);
+  const targetMs = parseRomeTime(preferredTime);
   if (!Number.isFinite(targetMs)) return 0;
-  let bestIndex = 0;
-  let bestDiff = Infinity;
-  times.forEach((time, index) => {
-    const ms = Date.parse(time);
-    if (Number.isFinite(ms) && Math.abs(ms - targetMs) < bestDiff) {
-      bestDiff = Math.abs(ms - targetMs);
-      bestIndex = index;
-    }
+  return Math.max(0, nearestTimeIndexMs(times, targetMs));
+}
+
+/** Aggiorna al massimo una volta per frame: slider e play non devono ridisegnare tutto a raffica. */
+function scheduleRefresh(mapCtrl) {
+  if (state.refreshQueued) return;
+  state.refreshQueued = true;
+  requestAnimationFrame(() => {
+    state.refreshQueued = false;
+    refreshComputedViews(mapCtrl);
+    scheduleReinspect();
   });
-  return bestIndex;
+}
+
+function showInspector(info) {
+  state.lastInspect = null;
+  inspectToken++;
+  renderPointInspector(els.tabPanels.inspector, info);
+}
+
+/** Dopo un cambio d'ora il pannello "Punto" mostrava ancora l'ora del click: lo si riallinea. */
+function scheduleReinspect() {
+  if (!state.lastInspect) return;
+  clearTimeout(reinspectTimer);
+  reinspectTimer = setTimeout(() => {
+    const p = state.lastInspect;
+    if (p) inspectCoordinates(p.lat, p.lon, p.title, p.subtitle, { switchTab: false });
+  }, 250);
 }
 
 function computeScoredBeaches(grid, marineGrid, timeIndex, times, extractedGrid) {
@@ -331,7 +349,7 @@ function refreshComputedViews(mapCtrl) {
     activateSardegnaScope(mapCtrl);
     mapCtrl.flyToPoint(beach.lon, beach.lat, 12);
     switchTab('inspector');
-    renderPointInspector(els.tabPanels.inspector, {
+    showInspector({
       title: beach.name,
       subtitle: `Spiaggia · ${beach.area}`,
       lat: beach.lat,
@@ -342,30 +360,40 @@ function refreshComputedViews(mapCtrl) {
     });
   });
 
-  renderEarthquakesList(els.tabPanels.quakes, state.earthquakes, (feat) => {
-    const [lon, lat] = feat.geometry.coordinates;
-    const p = feat.properties;
-    mapCtrl.flyToPoint(lon, lat, 9);
-    switchTab('inspector');
-    renderPointInspector(els.tabPanels.inspector, {
-      title: `Terremoto M ${p.mag}`,
-      subtitle: `${p.place} · Profondità ${p.depthKm} km`,
-      lat,
-      lon,
-      weather: null,
-      marine: null,
-      extraHtml: `<p class="small">Distanza dalla Sardegna: <strong>${p.distSardegnaKm} km</strong> · ${p.depthLabel} · ${p.tsunamiWatch ? '⚠️ Monitorare avvisi maremoto' : 'Nessun rischio maremoto'}</p>`
-    });
-  });
+  // Terremoti e webcam non dipendono dall'ora dello slider: si disegnano una sola
+  // volta. Ridisegnarle a ogni tick azzerava i video avviati e la posizione di scorrimento.
+  if (!state.staticPanelsRendered) {
+    state.staticPanelsRendered = true;
 
-  renderWebcamsList(els.tabPanels.webcams, state.webcams, (lon, lat) => {
-    activateSardegnaScope(mapCtrl);
-    mapCtrl.flyToPoint(lon, lat, 11.5);
-  });
+    renderEarthquakesList(els.tabPanels.quakes, state.earthquakes, (feat) => {
+      const [lon, lat] = feat.geometry.coordinates;
+      const p = feat.properties;
+      mapCtrl.flyToPoint(lon, lat, 9);
+      switchTab('inspector');
+      showInspector({
+        title: `Terremoto M ${p.mag}`,
+        subtitle: `${p.place} · Profondità ${p.depthKm} km`,
+        lat,
+        lon,
+        weather: null,
+        marine: null,
+        extraHtml: `<p class="small">Distanza dalla Sardegna: <strong>${p.distSardegnaKm} km</strong> · ${p.depthLabel} · ${p.tsunamiWatch ? '⚠️ Sisma superficiale rilevante: consulta i comunicati ufficiali' : 'Nessun segnale di maremoto dai dati (non sostituisce i comunicati ufficiali)'}</p>`
+      });
+    });
+
+    renderWebcamsList(els.tabPanels.webcams, state.webcams, (lon, lat) => {
+      activateSardegnaScope(mapCtrl);
+      mapCtrl.flyToPoint(lon, lat, 11.5);
+    });
+  }
 }
 
-async function inspectCoordinates(lat, lon, title = 'Punto selezionato', subtitle = 'Triangolazione 14 giorni') {
-  switchTab('inspector');
+async function inspectCoordinates(lat, lon, title = 'Punto selezionato', subtitle = 'Triangolazione 14 giorni', opts = {}) {
+  if (opts.switchTab !== false) switchTab('inspector');
+  state.lastInspect = { lat, lon, title, subtitle };
+  // Se nel frattempo l'utente clicca un altro punto, la risposta lenta del primo
+  // non deve sovrascrivere il pannello del secondo.
+  const token = ++inspectToken;
   const weather = sampleGridAtPoint(state.grid, lat, lon, state.timeIndex, state.triangulationMode);
   const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
 
@@ -381,10 +409,14 @@ async function inspectCoordinates(lat, lon, title = 'Punto selezionato', subtitl
   });
 
   const mmRes = await fetchPointMultiModel(lat, lon);
+  if (token !== inspectToken) return;
   if (mmRes?.data) {
-    const selectedTime = state.times[state.timeIndex];
     const ptTimes = mmRes.data.hourly?.time || [];
-    const ptIdx = selectedTime ? Math.max(0, ptTimes.findIndex((t) => t.slice(0, 13) === selectedTime.slice(0, 13))) : 0;
+    // Si cerca l'ora piu' vicina (non piu' "indice 0" quando manca la corrispondenza
+    // esatta, che mostrava i dati di 3 giorni prima). Con il solo snapshot statico
+    // l'etichetta non e' un orario: si usa "adesso".
+    const selectedMs = parseRomeTime(state.times[state.timeIndex]);
+    const ptIdx = Math.max(0, nearestTimeIndexMs(ptTimes, Number.isFinite(selectedMs) ? selectedMs : Date.now()));
     const summary = analyzeMultiModelSpread(mmRes.data, ptIdx);
     renderPointInspector(els.tabPanels.inspector, {
       title,
@@ -413,7 +445,7 @@ async function bootstrap() {
 
       if (feature.layer.id === 'earthquakes-layer') {
         switchTab('inspector');
-        renderPointInspector(els.tabPanels.inspector, {
+        showInspector({
           title: `Terremoto M ${p.mag}`,
           subtitle: `${p.place} · Profondità ${p.depthKm} km`,
           lat,
@@ -425,7 +457,7 @@ async function bootstrap() {
         const marine = sampleMarineAtPoint(state.marine, lat, lon, state.timeIndex, state.times[state.timeIndex]);
         const shelter = computeBeachShelterIndex(p, weather, marine);
         switchTab('inspector');
-        renderPointInspector(els.tabPanels.inspector, {
+        showInspector({
           title: p.name,
           subtitle: `Spiaggia · ${p.area}`,
           lat,
@@ -440,7 +472,7 @@ async function bootstrap() {
           ? `<div class="cam-preview"><iframe title="Webcam Sardegna live" src="https://www.youtube-nocookie.com/embed/${videoId}?rel=0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
           : '<p class="muted small">Anteprima non disponibile per questa sorgente.</p>';
         switchTab('inspector');
-        renderPointInspector(els.tabPanels.inspector, {
+        showInspector({
           title: p.name,
           subtitle: `Webcam · ${p.area}`,
           lat,
@@ -483,7 +515,10 @@ async function bootstrap() {
     state.sardegnaMarine = marineRes.marine;
   } else {
     if (!fallbackSnapshot) fallbackSnapshot = await fetchLocalFallbackSnapshot();
-    state.marine = fallbackSnapshot?.sample_wind_field || null;
+    // Lo snapshot contiene anche punti di terra con onda 0 / periodo 0: usarli come
+    // "mare calmo" falsava l'indice di riparabilita'. Si tengono solo i punti con onda.
+    const seaPoints = (fallbackSnapshot?.sample_wind_field || []).filter((pt) => Number(pt.wave_per) > 0);
+    state.marine = seaPoints.length ? seaPoints : null;
     state.sardegnaMarine = state.marine;
   }
 
@@ -498,7 +533,7 @@ async function bootstrap() {
 
   els.triangulationSelect.addEventListener('change', (e) => {
     state.triangulationMode = e.target.value;
-    refreshComputedViews(mapCtrl);
+    scheduleRefresh(mapCtrl);
   });
 
   document.getElementById('btn-scope-sardegna').addEventListener('click', async () => {
@@ -578,6 +613,10 @@ async function bootstrap() {
     severePanel.hidden = true;
     severeToggle.checked = false;
   });
+  document.getElementById('btn-close-lightning').addEventListener('click', () => {
+    document.getElementById('lightning-frame-panel').hidden = true;
+    document.getElementById('chk-lightning').checked = false;
+  });
   document.getElementById('chk-stations').addEventListener('change', (e) => {
     mapCtrl.setLayerVisibility('stations-layer', e.target.checked);
   });
@@ -610,7 +649,7 @@ async function bootstrap() {
   els.timeSlider.addEventListener('input', (e) => {
     state.timeIndex = Number(e.target.value);
     updateTimeDisplay();
-    refreshComputedViews(mapCtrl);
+    scheduleRefresh(mapCtrl);
   });
 
   els.playBtn.addEventListener('click', () => {
@@ -622,7 +661,7 @@ async function bootstrap() {
         state.timeIndex = (state.timeIndex + 1) % state.times.length;
         els.timeSlider.value = String(state.timeIndex);
         updateTimeDisplay();
-        refreshComputedViews(mapCtrl);
+        scheduleRefresh(mapCtrl);
       }, 900);
     } else {
       clearInterval(state.playTimer);

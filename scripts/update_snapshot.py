@@ -66,6 +66,11 @@ def fetch_json(url: str) -> object:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def num(value, default: float) -> float:
+    """Usa il default solo se il dato manca: 0 (es. 0 gradi) e' un valore valido."""
+    return default if value is None else float(value)
+
+
 def save_sqlite(records: list[dict], generated_at: str) -> None:
     conn = sqlite3.connect(SQLITE_PATH)
     try:
@@ -155,6 +160,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Aggiorna snapshot gratuito Open-Meteo Sardegna/Europa")
     parser.add_argument("--sqlite", action="store_true", help="Salva anche nello storico SQLite locale")
     parser.add_argument("--multimodel", action="store_true", help="Genera anche griglie multi-modello 14 giorni")
+    parser.add_argument("--scopes", default="sardegna,europa",
+                        help="Griglie da generare con --multimodel (es. 'sardegna')")
     args = parser.parse_args()
 
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -185,15 +192,15 @@ def main() -> int:
         for idx, (lat, lon) in enumerate(GRID_POINTS):
             f_cur = f_list[idx].get("current", {}) if idx < len(f_list) else {}
             m_cur = m_list[idx].get("current", {}) if idx < len(m_list) else {}
-            speed = float(f_cur.get("wind_speed_10m") or 0.0)
-            wdir = float(f_cur.get("wind_direction_10m") or 0.0)
+            speed = num(f_cur.get("wind_speed_10m"), 0.0)
+            wdir = num(f_cur.get("wind_direction_10m"), 0.0)
             u, v = wind_to_uv_ms(speed, wdir)
             sample_wind_field.append({
                 "lat": f_list[idx].get("latitude", lat) if idx < len(f_list) else lat,
                 "lon": f_list[idx].get("longitude", lon) if idx < len(f_list) else lon,
                 "u": u, "v": v,
-                "temp": round(float(f_cur.get("temperature_2m") or 15.0), 1),
-                "mslp": round(float(f_cur.get("pressure_msl") or 1015.0), 1),
+                "temp": round(num(f_cur.get("temperature_2m"), 15.0), 1),
+                "mslp": round(num(f_cur.get("pressure_msl"), 1015.0), 1),
                 "precip": round(float(f_cur.get("precipitation") or 0.0), 2),
                 "wave_h": round(float(m_cur.get("wave_height") or 0.0), 2),
                 "wave_dir": int(round(float(m_cur.get("wave_direction") or 0.0))),
@@ -214,8 +221,9 @@ def main() -> int:
             save_sqlite(sample_wind_field, now_iso)
 
         if args.multimodel:
-            update_multimodel_scope("sardegna", now_iso)
-            update_multimodel_scope("europa", now_iso)
+            for scope in args.scopes.split(","):
+                if scope.strip() in ("sardegna", "europa"):
+                    update_multimodel_scope(scope.strip(), now_iso)
 
     except urllib.error.HTTPError as exc:
         print(f"HTTP {exc.code} Open-Meteo: mantengo dati esistenti (regola 0 €).", file=sys.stderr)

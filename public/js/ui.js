@@ -93,6 +93,8 @@ export function renderPointInspector(container, info) {
           <div class="kpi"><span>Raffiche</span><strong>${weather.windGustKmh} km/h</strong></div>
           <div class="kpi"><span>Pressione</span><strong>${weather.mslpHpa} hPa</strong></div>
           <div class="kpi"><span>Pioggia</span><strong>${weather.precipMm} mm/h</strong></div>
+          <div class="kpi"><span>Umidità</span><strong>${weather.rhPct != null ? `${weather.rhPct}%` : '—'}</strong></div>
+          <div class="kpi"><span>Nuvolosità</span><strong>${weather.cloudPct != null ? `${weather.cloudPct}%` : '—'}</strong></div>
           <div class="kpi"><span>CAPE / Shear</span><strong>${weather.cape ?? 0} / ${weather.shearMs ?? 0} m/s</strong></div>
         </div>
         <p class="muted small data-provenance">Previsione del modello interpolata sul punto selezionato. Vento in km/h e precipitazione oraria in mm/h; non è una misura diretta della stazione.</p>
@@ -148,7 +150,7 @@ export function renderIndicesAndBulletins(container, indices, bulletins, onSelec
           <span class="pill ${indices.stauFoehn.level === 'warn' ? 'warn' : 'info'}">${esc(indices.stauFoehn.label)}</span>
         </li>
         <li>
-          <span>Rischio Calima / Idrologia</span>
+          <span>Flusso da Sud (indizio Calima, stimato dal vento) / Idrologia</span>
           <span class="pill ${esc(indices.hydro.tone === 'ok' ? 'good' : indices.hydro.tone)}">${esc(indices.calima.label)} · ${esc(indices.hydro.status)}</span>
         </li>
       </ul>
@@ -176,16 +178,30 @@ export function renderIndicesAndBulletins(container, indices, bulletins, onSelec
     </div>
   `;
 
+  // Il pannello viene ridisegnato a ogni cambio d'ora: si conservano filtro,
+  // posizione di scorrimento e focus, altrimenti si perdevano mentre si scriveva.
+  const prevFilterEl = container.querySelector('#mz-filter');
+  const prevFilter = prevFilterEl?.value || '';
+  const hadFocus = !!prevFilterEl && document.activeElement === prevFilterEl;
+  const prevScroll = container.scrollTop;
+
   container.innerHTML = idxHtml + listHtml;
 
   const filterEl = container.querySelector('#mz-filter');
   const items = Array.from(container.querySelectorAll('.list-item'));
-  filterEl?.addEventListener('input', (e) => {
-    const q = e.target.value.trim().toLowerCase();
+  const applyFilter = () => {
+    const q = (filterEl?.value || '').trim().toLowerCase();
     for (const el of items) {
-      el.style.display = el.textContent.toLowerCase().includes(q) ? 'block' : 'none';
+      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? 'block' : 'none';
     }
-  });
+  };
+  filterEl?.addEventListener('input', applyFilter);
+  if (filterEl && prevFilter) {
+    filterEl.value = prevFilter;
+    applyFilter();
+    if (hadFocus) filterEl.focus();
+  }
+  container.scrollTop = prevScroll;
   for (const el of items) {
     el.addEventListener('click', () => {
       onSelectMicrozone?.(Number(el.dataset.lon), Number(el.dataset.lat), el.dataset.name);
@@ -215,6 +231,7 @@ export function renderPretempGuide(container) {
 
 export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
   const sorted = [...scoredBeaches].sort((a, b) => (b.shelter.score ?? -1) - (a.shelter.score ?? -1));
+  const prevScroll = container.scrollTop;
   container.innerHTML = `
     <div class="card">
       <h4>Spiagge più ridossate nell'ora selezionata</h4>
@@ -232,6 +249,8 @@ export function renderBeachesList(container, scoredBeaches, onSelectBeach) {
       </div>
     </div>
   `;
+
+  container.scrollTop = prevScroll;
 
   for (const btn of container.querySelectorAll('.list-item')) {
     btn.addEventListener('click', () => {
@@ -251,7 +270,7 @@ export function renderEarthquakesList(container, eqState, onSelectQuake) {
         <h4>Sismicità Mediterraneo (Ultimi 7 giorni)</h4>
         <span class="pill ${features.length ? 'info' : 'warn'}">${esc(eqState?.source || 'INGV')}</span>
       </div>
-      ${tsunamiRisk ? '<div class="pill danger" style="margin-bottom:8px;">⚠️ Rilevato sisma M ≥ 5.5 nel bacino: monitorare comunicati maremoto</div>' : '<p class="muted small">Nessuna allerta maremoto per la Sardegna.</p>'}
+      ${tsunamiRisk ? '<div class="pill danger" style="margin-bottom:8px;">⚠️ Rilevato sisma superficiale M ≥ 5.5 nel bacino: consulta i comunicati ufficiali (INGV · CAT)</div>' : '<p class="muted small">Nessun sisma superficiale M ≥ 5.5 recente nel bacino. Questo elenco non sostituisce i comunicati ufficiali INGV/CAT.</p>'}
       <div class="scroll-list">
         ${features.length === 0 ? '<p class="muted small">Nessun terremoto M ≥ 2.0 rilevato negli ultimi 7 giorni nell\'area o sorgente offline.</p>' : features.map((f) => {
           const p = f.properties;
